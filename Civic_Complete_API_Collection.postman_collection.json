@@ -682,7 +682,7 @@
 			"name": "7. Sub-Complaint Officer Operations",
 			"item": [
 				{
-					"name": "View Assignments for My Department",
+					"name": "View Assignments for My Department- no url like this",
 					"request": {
 						"method": "GET",
 						"header": [

@@ -47,7 +47,7 @@ public class SubComplaintController {
      * @return List of departments with ID and name
      */
     @GetMapping("/available-departments")
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER')")
+    @PreAuthorize("hasRole('OFFICER')")
     public ResponseEntity<List<DepartmentInfoDTO>> getAvailableDepartments(
             @AuthenticationPrincipal UserPrincipal userDetails) {
         
@@ -71,7 +71,7 @@ public class SubComplaintController {
      * @return Created sub-complaint details
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER')")
+    @PreAuthorize("hasRole('OFFICER')")
     public ResponseEntity<SubComplaintResponse> createSubComplaint(
             @Valid @RequestBody CreateSubComplaintRequest request,
             @AuthenticationPrincipal UserPrincipal userDetails) {
@@ -96,7 +96,7 @@ public class SubComplaintController {
      * @return Sub-complaint details
      */
     @GetMapping("/{subComplaintId}")
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER', 'BLOCK_ADMIN')")
+    @PreAuthorize("hasRole('OFFICER')")
     public ResponseEntity<SubComplaintResponse> getSubComplaintById(
             @NotNull @PathVariable("subComplaintId") String subComplaintId) {
         
@@ -115,7 +115,7 @@ public class SubComplaintController {
      * @return List of sub-complaints
      */
     @GetMapping("/by-parent/{parentComplaintId}")
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER', 'BLOCK_ADMIN')")
+    @PreAuthorize("hasRole('OFFICER')")
     public ResponseEntity<List<SubComplaintResponse>> getSubComplaintsByParent(
             @NotNull @PathVariable("parentComplaintId") String parentComplaintId) {
         
@@ -136,9 +136,10 @@ public class SubComplaintController {
      * @return List of sub-complaints
      */
     @GetMapping("/by-origin-department")
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER')")
-    public ResponseEntity<List<SubComplaintResponse>> getSubComplaintsByOriginDepartment(
+    @PreAuthorize("hasRole('OFFICER')")
+    public ResponseEntity<org.springframework.data.domain.Page<SubComplaintResponse>> getSubComplaintsByOriginDepartment(
             @AuthenticationPrincipal UserPrincipal userDetails,
+            @org.springframework.data.web.SortDefault(sort = "createdAt", direction = org.springframework.data.domain.Sort.Direction.DESC) org.springframework.data.domain.Pageable pageable,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date to) {
         
@@ -152,8 +153,8 @@ public class SubComplaintController {
             throw new IllegalStateException("Staff member does not have a department assigned");
         }
         
-        List<SubComplaintResponse> responses = subComplaintService.getSubComplaintsByOriginDepartment(
-                staff.getDepartment().getId(), from, to);
+        org.springframework.data.domain.Page<SubComplaintResponse> responses = subComplaintService.getSubComplaintsByOriginDepartment(
+                staff.getDepartment().getId(), from, to, pageable);
         
         return ResponseEntity.ok(responses);
     }
@@ -166,9 +167,10 @@ public class SubComplaintController {
      * @return List of assignments
      */
     @GetMapping("/assignments/by-target-department")
-    @PreAuthorize("hasAnyRole('OFFICER', 'WORKER')")
-    public ResponseEntity<List<SubComplaintResponse.AssignmentInfo>> getAssignmentsForMyDepartment(
-            @AuthenticationPrincipal UserPrincipal userDetails) {
+    @PreAuthorize("hasRole('OFFICER')")
+    public ResponseEntity<org.springframework.data.domain.Page<SubComplaintResponse.AssignmentInfo>> getAssignmentsForMyDepartment(
+            @AuthenticationPrincipal UserPrincipal userDetails,
+            @org.springframework.data.web.SortDefault(sort = "createdAt", direction = org.springframework.data.domain.Sort.Direction.DESC) org.springframework.data.domain.Pageable pageable) {
         
         log.info("Request to get assignments for target department by user: {}", userDetails.getUsername());
         
@@ -179,8 +181,8 @@ public class SubComplaintController {
             throw new IllegalStateException("Staff member does not have a department assigned");
         }
         
-        List<SubComplaintResponse.AssignmentInfo> assignments = subComplaintService.getAssignmentsForDepartment(
-                staff.getDepartment().getId());
+        org.springframework.data.domain.Page<SubComplaintResponse.AssignmentInfo> assignments = subComplaintService.getAssignmentsForDepartment(
+                staff.getDepartment().getId(), pageable);
         
         return ResponseEntity.ok(assignments);
     }

@@ -1,6 +1,7 @@
 package com.visioners.civic.complaint.dto.usercomplaintdtos;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.visioners.civic.community.dto.ComplaintCommunityDetailDTO;
 import com.visioners.civic.complaint.model.IssueSeverity;
@@ -29,5 +30,6 @@ public class ComplaintDetailDTO {
     private final String solutionImageUrl;
     private final com.visioners.civic.complaint.dto.feedback.ViewFeedbackDTO feedback;
     private final ComplaintCommunityDetailDTO communityDetail;
+    private final List<UserSubComplaintDTO> subComplaints;
 }
 

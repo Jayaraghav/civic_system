@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 import com.visioners.civic.community.service.CommunityInteractionService;
 import com.visioners.civic.complaint.dto.ComplaintView;
+import com.visioners.civic.complaint.dto.departmentcomplaintdtos.AssignedSubDepartmentDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.ComplaintViewDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DeptComplaintsSummaryDTO;
 import com.visioners.civic.complaint.entity.Complaint;
@@ -13,8 +14,14 @@ import com.visioners.civic.complaint.model.Location;
 import com.visioners.civic.complaint.dto.feedback.ViewFeedbackDTO;
 import com.visioners.civic.complaint.repository.ComplaintRepository;
 import com.visioners.civic.exception.ComplaintNotFoundException;
+import com.visioners.civic.subcomplaint.entity.SubComplaint;
+import com.visioners.civic.subcomplaint.entity.SubComplaintAssignment;
+import com.visioners.civic.subcomplaint.repository.SubComplaintRepository;
 
 import lombok.RequiredArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +30,7 @@ public class ComplaintService {
     private final ComplaintRepository complaintRepository;
     private final ComplaintFeedbackService complaintFeedbackService;
     private final CommunityInteractionService communityInteractionService;
+    private final SubComplaintRepository subComplaintRepository;
 
     public Complaint getComplaintByComplaintId(String complaintId){
         return complaintRepository.findByComplaintId(complaintId)
@@ -90,6 +98,50 @@ public class ComplaintService {
             fb.getCreatedAt()
         );
 
+        // Fetch sub-complaints if they exist
+        List<AssignedSubDepartmentDTO> assignedSubDepartments = null;
+        List<SubComplaint> subComplaints = subComplaintRepository.findByParentComplaintId(complaint.getId());
+        if (!subComplaints.isEmpty()) {
+            assignedSubDepartments = new ArrayList<>();
+            for (SubComplaint subComplaint : subComplaints) {
+                List<AssignedSubDepartmentDTO.TargetDepartmentDTO> targetDepartments = new ArrayList<>();
+                
+                for (SubComplaintAssignment assignment : subComplaint.getAssignments()) {
+                    AssignedSubDepartmentDTO.WorkerDetailsDTO workerDetails = null;
+                    
+                    // Add worker details if assigned
+                    if (assignment.getAssignedTo() != null) {
+                        workerDetails = AssignedSubDepartmentDTO.WorkerDetailsDTO.builder()
+                                .workerName(assignment.getAssignedTo().getUser().getUsername())
+                                .assignedByName(assignment.getAssignedBy() != null ? 
+                                        assignment.getAssignedBy().getUser().getUsername() : null)
+                                .build();
+                    }
+                    
+                    AssignedSubDepartmentDTO.TargetDepartmentDTO targetDept = 
+                            AssignedSubDepartmentDTO.TargetDepartmentDTO.builder()
+                                    .targetDepartmentId(assignment.getTargetDepartment().getId())
+                                    .targetDepartmentName(assignment.getTargetDepartment().getName())
+                                    .status(assignment.getStatus())
+                                    .workerDetails(workerDetails)
+                                    .assignedAt(assignment.getAssignedAt())
+                                    .resolvedAt(assignment.getResolvedAt())
+                                    .resolutionNote(assignment.getResolutionNote())
+                                    .solutionImageUrl(assignment.getSolutionImageUrl())
+                                    .build();
+                    
+                    targetDepartments.add(targetDept);
+                }
+                
+                AssignedSubDepartmentDTO subDeptDTO = AssignedSubDepartmentDTO.builder()
+                        .subComplaintId(subComplaint.getSubComplaintId())
+                        .targetDepartments(targetDepartments)
+                        .build();
+                
+                assignedSubDepartments.add(subDeptDTO);
+            }
+        }
+
         return ComplaintViewDTO.builder()
                 .complaintId(complaint.getComplaintId())
                 .description(complaint.getDescription())
@@ -117,6 +169,7 @@ public class ComplaintService {
                 .category(complaint.getCategory().name())
                 .subCategory(complaint.getSubCategory().name())
                 .communityDetails(communityInteractionService.getDetail(complaint))
+                .assignedSubDepartments(assignedSubDepartments)
                 .build();
     }
 
