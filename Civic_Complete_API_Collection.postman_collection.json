@@ -1,0 +1,973 @@
+{
+	"info": {
+		"name": "Civic App - Complete API Collection",
+		"description": "Complete API collection for Civic Clean application including authentication, complaints, sub-complaints, workers, and all other endpoints",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseURL",
+			"value": "http://localhost:8080",
+			"type": "string"
+		},
+		{
+			"key": "token",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "complaintId",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "subComplaintId",
+			"value": "",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "1. Authentication",
+			"item": [
+				{
+					"name": "Register User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"password\": \"password123\",\n  \"email\": \"test@example.com\",\n  \"mobileNumber\": \"9876543210\",\n  \"address\": \"Test Address\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/auth/register",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "auth", "register"]
+						}
+					}
+				},
+				{
+					"name": "Login",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.collectionVariables.set(\"token\", jsonData.accessToken);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/auth/login",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "auth", "login"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "2. User Complaints",
+			"item": [
+				{
+					"name": "Raise Complaint",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.collectionVariables.set(\"complaintId\", jsonData.complaintId);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "imageFile",
+									"type": "file",
+									"src": "/path/to/image.jpg"
+								},
+								{
+									"key": "data",
+									"value": "{\"description\":\"Test complaint\",\"issueType\":\"GARBAGE\",\"issueSeverity\":\"MEDIUM\",\"latitude\":12.971599,\"longitude\":77.594563}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/user/complaints/raise",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "user", "complaints", "raise"]
+						}
+					}
+				},
+				{
+					"name": "View My Complaints",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/user/complaints?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "user", "complaints"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "View Complaint Details",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/user/complaints/{{complaintId}}",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "user", "complaints", "{{complaintId}}"]
+						}
+					}
+				},
+				{
+					"name": "Reopen Complaint",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "imageFile",
+									"type": "file",
+									"src": "/path/to/image.jpg"
+								},
+								{
+									"key": "data",
+									"value": "{\"complaintId\":\"{{complaintId}}\",\"reason\":\"Issue not resolved properly\",\"latitude\":12.971599,\"longitude\":77.594563}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/user/complaints/reopen",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "user", "complaints", "reopen"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "3. Department Officer",
+			"item": [
+				{
+					"name": "View Department Complaints",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/officer/complaints?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "officer", "complaints"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								},
+								{
+									"key": "severity",
+									"value": "HIGH",
+									"disabled": true
+								},
+								{
+									"key": "status",
+									"value": "OPEN",
+									"disabled": true
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Assign Worker to Complaint",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"complaintId\": \"{{complaintId}}\",\n  \"workerId\": 1\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/officer/complaints/assign",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "officer", "complaints", "assign"]
+						}
+					}
+				},
+				{
+					"name": "Approve Resolution",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"complaintId\": \"{{complaintId}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/officer/complaints/approve",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "officer", "complaints", "approve"]
+						}
+					}
+				},
+				{
+					"name": "Reject Resolution",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"complaintId\": \"{{complaintId}\",\n  \"reason\": \"Not properly resolved\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/officer/complaints/reject",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "officer", "complaints", "reject"]
+						}
+					}
+				},
+				{
+					"name": "Get Department Statistics",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/officer/complaints/statistics",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "officer", "complaints", "statistics"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "4. Field Worker",
+			"item": [
+				{
+					"name": "View Unified Work (Complaints + Sub-Complaints)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/workers/unified-work?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "workers", "unified-work"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "View Assigned Complaints",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/workers/complaints?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "workers", "complaints"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Resolve Complaint",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "imageFile",
+									"type": "file",
+									"src": "/path/to/solution-image.jpg"
+								},
+								{
+									"key": "data",
+									"value": "{\"complaintId\":\"{{complaintId}}\",\"latitude\":12.971599,\"longitude\":77.594563}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/workers/complaints/resolve",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "workers", "complaints", "resolve"]
+						}
+					}
+				},
+				{
+					"name": "View Rejected Complaints",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/workers/rejected?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "workers", "rejected"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Get Worker Statistics",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/workers/stats",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "workers", "stats"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "5. Sub-Complaints",
+			"item": [
+				{
+					"name": "Create Sub-Complaint",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.collectionVariables.set(\"subComplaintId\", jsonData.subComplaintId);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"complaintId\": \"{{complaintId}}\",\n  \"generalNote\": \"Need help from other departments\",\n  \"assignments\": [\n    {\n      \"departmentId\": 2,\n      \"note\": \"Please handle water supply issue\"\n    },\n    {\n      \"departmentId\": 3,\n      \"note\": \"Please handle drainage cleaning\"\n    }\n  ]\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/create",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "create"]
+						}
+					}
+				},
+				{
+					"name": "Get Sub-Complaint Details",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/{{subComplaintId}}",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "{{subComplaintId}}"]
+						}
+					}
+				},
+				{
+					"name": "Get Sub-Complaints by Parent",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/by-parent/{{complaintId}}",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "by-parent", "{{complaintId}}"]
+						}
+					}
+				},
+				{
+					"name": "Get Sub-Complaints by Department",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/by-department?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "by-department"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Assign Worker to Sub-Complaint",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"subComplaintId\": \"{{subComplaintId}}\",\n  \"workerId\": 2\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/assign-worker",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "assign-worker"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "6. Sub-Complaint Worker Operations",
+			"item": [
+				{
+					"name": "View Assigned Sub-Complaints",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/worker/assignments?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "worker", "assignments"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Resolve Sub-Complaint Assignment",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "solutionImage",
+									"type": "file",
+									"src": "/path/to/solution-image.jpg"
+								},
+								{
+									"key": "data",
+									"value": "{\"subComplaintId\":\"{{subComplaintId}}\",\"latitude\":12.971599,\"longitude\":77.594563}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/worker/resolve",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "worker", "resolve"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "7. Sub-Complaint Officer Operations",
+			"item": [
+				{
+					"name": "View Assignments for My Department",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/officer/assignments?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "officer", "assignments"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								},
+								{
+									"key": "status",
+									"value": "OPEN",
+									"disabled": true
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Approve Sub-Complaint Resolution",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"subComplaintId\": \"{{subComplaintId}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/officer/approve",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "officer", "approve"]
+						}
+					}
+				},
+				{
+					"name": "Reject Sub-Complaint Resolution",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"subComplaintId\": \"{{subComplaintId}}\",\n  \"rejectionReason\": \"Work not completed properly\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/subcomplaint/officer/reject",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "subcomplaint", "officer", "reject"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "8. Community",
+			"item": [
+				{
+					"name": "Get Community Posts",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/community/posts?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "community", "posts"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Create Community Post",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Community Event\",\n  \"content\": \"Join us for cleanup drive\",\n  \"category\": \"EVENT\"\n}"
+						},
+						"url": {
+							"raw": "{{baseURL}}/api/community/posts",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "community", "posts"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "9. Block Admin",
+			"item": [
+				{
+					"name": "Get Block Statistics",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/blockadmin/statistics",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "blockadmin", "statistics"]
+						}
+					}
+				},
+				{
+					"name": "View All Complaints in Block",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/blockadmin/complaints?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "blockadmin", "complaints"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "10. Staff Management",
+			"item": [
+				{
+					"name": "Get All Staff",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/staff?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "staff"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Get Workers by Department",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/staff/workers/department/1",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "staff", "workers", "department", "1"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "11. Notifications",
+			"item": [
+				{
+					"name": "Get My Notifications",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/notifications?page=0&size=10",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "notifications"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Mark Notification as Read",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseURL}}/api/notifications/1/read",
+							"host": ["{{baseURL}}"],
+							"path": ["api", "notifications", "1", "read"]
+						}
+					}
+				}
+			]
+		}
+	]
+}

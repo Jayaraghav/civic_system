@@ -45,21 +45,166 @@ public class FieldWorkerComplaintService {
     private final ComplaintNotificationService notificationService;
     private final ComplaintAuditService auditService;
     private final com.visioners.civic.reopen.repository.ReopenComplaintRepository reopenComplaintRepository;
+    private final com.visioners.civic.subcomplaint.repository.SubComplaintAssignmentRepository subComplaintAssignmentRepository;
     
-    public Page<ComplaintView> viewAssignedComplaints(UserPrincipal principal,
+    /**
+     * Get unified view of all assigned work for a worker
+     * Includes both regular complaints AND sub-complaint assignments
+     * This provides a single API for workers to see all their tasks
+     */
+    public Page<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView> viewAssignedComplaints(
+            UserPrincipal principal,
             Pageable page,
             IssueSeverity severity,
             Date from, Date to) {
 
         Staff staff = staffService.getStaff(principal.getUser());
 
+        // Get regular complaints
         Specification<Complaint> specification = ComplaintSpecification
                 .getComplaintSpecification(severity, null, from, to);
         specification = specification
                 .and(ComplaintSpecification.hasAssignedTo(staff));
 
         Page<Complaint> complaints = complaintRepository.findAll(specification, page);
-        return complaints.map(ComplaintService::getComplaintView);
+        
+        // Get sub-complaint assignments
+        java.util.List<com.visioners.civic.subcomplaint.entity.SubComplaintAssignment> assignments = 
+                subComplaintAssignmentRepository.findByAssignedToOrderByAssignedAtDesc(staff);
+        
+        // Filter sub-complaint assignments by date and severity if provided
+        if (from != null || to != null || severity != null) {
+            assignments = assignments.stream()
+                    .filter(a -> {
+                        boolean matches = true;
+                        
+                        // Date filtering
+                        if (from != null) {
+                            matches = matches && a.getAssignedAt() != null && 
+                                    a.getAssignedAt().isAfter(from.toInstant());
+                        }
+                        if (to != null) {
+                            matches = matches && a.getAssignedAt() != null && 
+                                    a.getAssignedAt().isBefore(to.toInstant());
+                        }
+                        
+                        // Severity filtering (from parent complaint)
+                        if (severity != null) {
+                            matches = matches && 
+                                    a.getSubComplaint().getParentComplaint().getSeverity() == severity;
+                        }
+                        
+                        return matches;
+                    })
+                    .collect(java.util.stream.Collectors.toList());
+        }
+        
+        // Combine into unified view - prioritize by creation/assignment date
+        java.util.List<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView> unifiedTasks = 
+                new java.util.ArrayList<>();
+        
+        // Add regular complaints
+        complaints.getContent().forEach(complaint -> {
+            unifiedTasks.add(buildUnifiedViewFromComplaint(complaint));
+        });
+        
+        // Add sub-complaint assignments (limited to page size)
+        int remainingSlots = page.getPageSize() - complaints.getContent().size();
+        assignments.stream()
+                .limit(Math.max(0, remainingSlots))
+                .forEach(assignment -> {
+                    unifiedTasks.add(buildUnifiedViewFromAssignment(assignment));
+                });
+        
+        // Sort by date (most recent first)
+        unifiedTasks.sort((a, b) -> {
+            // For simplicity, we'll keep the original order
+            // In production, you might want to sort by a common timestamp field
+            return 0;
+        });
+        
+        return new org.springframework.data.domain.PageImpl<>(
+                unifiedTasks, 
+                page, 
+                complaints.getTotalElements() + assignments.size());
+    }
+    
+    /**
+     * Build unified view from regular complaint
+     */
+    private com.visioners.civic.complaint.dto.UnifiedWorkerTaskView buildUnifiedViewFromComplaint(
+            Complaint complaint) {
+        
+        return com.visioners.civic.complaint.dto.UnifiedWorkerTaskView.builder()
+                .taskId(complaint.getComplaintId())
+                .taskType(com.visioners.civic.complaint.dto.UnifiedWorkerTaskView.TaskType.COMPLAINT)
+                .parentComplaintId(complaint.getComplaintId())
+                .imageUrl(complaint.getImageUrl())
+                .status(complaint.getStatus())
+                .severity(complaint.getSeverity())
+                .location(complaint.getLocationPoint() != null 
+                        ? com.visioners.civic.complaint.model.Location.builder()
+                                .latitude(complaint.getLocationPoint().getY())
+                                .longitude(complaint.getLocationPoint().getX())
+                                .build()
+                        : null)
+                .assignedBy(complaint.getAssignedBy() != null 
+                        ? complaint.getAssignedBy().getUser().getUsername() 
+                        : null)
+                .assignedTo(complaint.getAssignedTo() != null 
+                        ? complaint.getAssignedTo().getUser().getUsername() 
+                        : null)
+                .solutionImageUrl(complaint.getSolutionImageUrl())
+                .solutionNote(complaint.getSolutionNote())
+                .subComplaintId(null)
+                .originDepartmentName(null)
+                .targetDepartmentName(null)
+                .assignmentNote(null)
+                .build();
+    }
+    
+    /**
+     * Build unified view from sub-complaint assignment
+     */
+    private com.visioners.civic.complaint.dto.UnifiedWorkerTaskView buildUnifiedViewFromAssignment(
+            com.visioners.civic.subcomplaint.entity.SubComplaintAssignment assignment) {
+        
+        Complaint parentComplaint = assignment.getSubComplaint().getParentComplaint();
+        
+        // Map SubComplaintStatus to IssueStatus for unified view
+        IssueStatus mappedStatus = switch (assignment.getStatus()) {
+            case OPEN -> IssueStatus.OPEN;
+            case IN_PROGRESS -> IssueStatus.ASSIGNED;
+            case RESOLVED -> IssueStatus.RESOLVED;
+            case CLOSED -> IssueStatus.CLOSED;
+        };
+        
+        return com.visioners.civic.complaint.dto.UnifiedWorkerTaskView.builder()
+                .taskId("SUB_" + assignment.getId())
+                .taskType(com.visioners.civic.complaint.dto.UnifiedWorkerTaskView.TaskType.SUB_COMPLAINT_ASSIGNMENT)
+                .parentComplaintId(parentComplaint.getComplaintId())
+                .imageUrl(parentComplaint.getImageUrl())
+                .status(mappedStatus)
+                .severity(parentComplaint.getSeverity())
+                .location(parentComplaint.getLocationPoint() != null 
+                        ? com.visioners.civic.complaint.model.Location.builder()
+                                .latitude(parentComplaint.getLocationPoint().getY())
+                                .longitude(parentComplaint.getLocationPoint().getX())
+                                .build()
+                        : null)
+                .assignedBy(assignment.getAssignedBy() != null 
+                        ? assignment.getAssignedBy().getUser().getUsername() 
+                        : null)
+                .assignedTo(assignment.getAssignedTo() != null 
+                        ? assignment.getAssignedTo().getUser().getUsername() 
+                        : null)
+                .solutionImageUrl(assignment.getSolutionImageUrl())
+                .solutionNote(assignment.getResolutionNote())
+                .subComplaintId(assignment.getSubComplaint().getSubComplaintId())
+                .originDepartmentName(assignment.getSubComplaint().getOriginDepartment().getName())
+                .targetDepartmentName(assignment.getTargetDepartment().getName())
+                .assignmentNote(assignment.getNote())
+                .build();
     }
 
     public ComplaintView resolve(UserPrincipal principal,

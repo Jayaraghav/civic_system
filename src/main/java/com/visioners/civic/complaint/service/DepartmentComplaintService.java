@@ -29,6 +29,7 @@ import com.visioners.civic.reopen.repository.ReopenComplaintRepository;
 import com.visioners.civic.staff.entity.Staff;
 import com.visioners.civic.staff.repository.StaffRepository;
 import com.visioners.civic.staff.service.StaffService;
+import com.visioners.civic.subcomplaint.repository.SubComplaintRepository;
 import com.visioners.civic.util.SmsService;
 import com.visioners.civic.complaint.model.ActionType;
 import com.visioners.civic.complaint.model.ActorType;
@@ -49,6 +50,7 @@ public class DepartmentComplaintService {
     private final ComplaintFeedbackService complaintFeedbackService;
     private final ComplaintAuditService auditService;
     private final ReopenComplaintRepository reopenComplaintRepository;
+    private final SubComplaintRepository subComplaintRepository;
 
     /** View complaints with optional filters */
     public Page<DeptComplaintsSummaryDTO> viewDeptComplaints(UserPrincipal principal, Pageable page,
@@ -464,7 +466,15 @@ public class DepartmentComplaintService {
             throw new InvalidAssignmentException("Worker does not belong to your department");
         }
         
-        if (!complaint.getStatus().equals(IssueStatus.OPEN)) {
+        // Check if worker is already assigned
+        if (complaint.getAssignedTo() != null) {
+            throw new InvalidStatusTransitionException("Complaint already has a worker assigned. Cannot re-assign.");
+        }
+        
+        // Check if complaint has sub-complaints - if yes, allow assignment even if status is not OPEN
+        boolean hasSubComplaints = subComplaintRepository.existsByParentComplaintId(complaint.getId());
+        
+        if (!hasSubComplaints && !complaint.getStatus().equals(IssueStatus.OPEN)) {
             throw new InvalidStatusTransitionException("Cannot assign complaint with status " + complaint.getStatus());
         }
     }

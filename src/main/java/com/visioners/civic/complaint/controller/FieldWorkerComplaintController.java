@@ -42,8 +42,13 @@ public class FieldWorkerComplaintController {
 
     private final FieldWorkerComplaintService fieldWorkerComplaintService;
 
+    /**
+     * GET /api/workers/complaints
+     * Unified view of all assigned work for the worker
+     * Returns both regular complaints AND sub-complaint assignments in one response
+     */
     @GetMapping
-    public ResponseEntity<Page<ComplaintView>> viewAssignedComplaints(
+    public ResponseEntity<Page<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView>> viewAssignedComplaints(
             @AuthenticationPrincipal UserPrincipal principal,
             @SortDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable page,
             @RequestParam(required = false) IssueSeverity severity,
@@ -51,7 +56,7 @@ public class FieldWorkerComplaintController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date to) {
 
-        Page<ComplaintView> response = fieldWorkerComplaintService
+        Page<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView> response = fieldWorkerComplaintService
                 .viewAssignedComplaints(principal, page, severity, from, to);
 
         return ResponseEntity.ok(response);
@@ -59,7 +64,8 @@ public class FieldWorkerComplaintController {
     
     @PostMapping(value = "/resolve", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ComplaintView> resolveProblem(@AuthenticationPrincipal UserPrincipal principal,
-            @RequestPart MultipartFile imageFile, @RequestPart("data") @Valid ResolveComplaintDto resolveComplaintDto)
+            @RequestPart("imageFile") MultipartFile imageFile, 
+            @RequestPart(value = "data", required = true) @Valid ResolveComplaintDto resolveComplaintDto)
             throws IOException {
         ComplaintView response = fieldWorkerComplaintService.resolve(principal, imageFile, resolveComplaintDto);
         return ResponseEntity.ok(response);
