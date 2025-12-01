@@ -53,7 +53,13 @@ public class ComplaintFeedbackService {
     }
 
     public double findDepartmentAvgRating(Long departmentId){
-        return feedbackRepository.findDepartmentAvgRating(departmentId);
+        Double rating = feedbackRepository.findDepartmentAvgRating(departmentId, null, null);
+        return rating != null ? rating : 0.0;
+    }
+    
+    public double findDepartmentAvgRating(Long departmentId, java.time.Instant fromDate, java.time.Instant toDate){
+        Double rating = feedbackRepository.findDepartmentAvgRating(departmentId, fromDate, toDate);
+        return rating != null ? rating : 0.0;
     }
 
     public Optional<ComplaintFeedback> getFeedbacks(Users user, Complaint complaint){
