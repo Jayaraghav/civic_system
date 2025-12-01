@@ -3,6 +3,9 @@ package com.visioners.civic.subcomplaint.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -217,12 +220,13 @@ public class SubComplaintService {
      * @param departmentId - The origin department ID
      * @param from - Optional start date filter
      * @param to - Optional end date filter
+     * @param pageable - Pagination parameters
      */
     @Transactional(readOnly = true)
-    public List<SubComplaintResponse> getSubComplaintsByOriginDepartment(Long departmentId, java.util.Date from, java.util.Date to) {
+    public Page<SubComplaintResponse> getSubComplaintsByOriginDepartment(Long departmentId, java.util.Date from, java.util.Date to, Pageable pageable) {
         List<SubComplaint> subComplaints = subComplaintRepository.findByOriginDepartmentId(departmentId);
         
-        return subComplaints.stream()
+        List<SubComplaintResponse> filteredList = subComplaints.stream()
                 .filter(sc -> {
                     // If no date filters provided, include all
                     if (from == null && to == null) {
@@ -256,18 +260,36 @@ public class SubComplaintService {
                 })
                 .map(this::buildSubComplaintResponse)
                 .collect(Collectors.toList());
+        
+        // Apply pagination
+        int start = (int) pageable.getOffset();
+        int end = Math.min((start + pageable.getPageSize()), filteredList.size());
+        
+        List<SubComplaintResponse> pageContent = start >= filteredList.size() ? 
+                List.of() : filteredList.subList(start, end);
+        
+        return new PageImpl<>(pageContent, pageable, filteredList.size());
     }
 
     /**
-     * Get all assignments for a target department (where they need to help)
+     * Get all assignments for a target department (where they need to help) with pagination
      */
     @Transactional(readOnly = true)
-    public List<SubComplaintResponse.AssignmentInfo> getAssignmentsForDepartment(Long departmentId) {
+    public Page<SubComplaintResponse.AssignmentInfo> getAssignmentsForDepartment(Long departmentId, Pageable pageable) {
         List<SubComplaintAssignment> assignments = assignmentRepository.findByTargetDepartmentId(departmentId);
         
-        return assignments.stream()
+        List<SubComplaintResponse.AssignmentInfo> assignmentInfos = assignments.stream()
                 .map(this::buildAssignmentInfo)
                 .collect(Collectors.toList());
+        
+        // Apply pagination
+        int start = (int) pageable.getOffset();
+        int end = Math.min((start + pageable.getPageSize()), assignmentInfos.size());
+        
+        List<SubComplaintResponse.AssignmentInfo> pageContent = start >= assignmentInfos.size() ? 
+                List.of() : assignmentInfos.subList(start, end);
+        
+        return new PageImpl<>(pageContent, pageable, assignmentInfos.size());
     }
 
     /**

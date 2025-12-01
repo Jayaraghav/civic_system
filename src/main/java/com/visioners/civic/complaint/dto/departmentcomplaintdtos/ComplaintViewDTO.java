@@ -1,6 +1,7 @@
 package com.visioners.civic.complaint.dto.departmentcomplaintdtos;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.visioners.civic.complaint.model.IssueSeverity;
 import com.visioners.civic.complaint.model.IssueStatus;
@@ -33,5 +34,6 @@ public class ComplaintViewDTO {
     private ViewFeedbackDTO feedback;
 
     private ComplaintCommunityDetailDTO communityDetails;
+    private List<AssignedSubDepartmentDTO> assignedSubDepartments;
 }
 

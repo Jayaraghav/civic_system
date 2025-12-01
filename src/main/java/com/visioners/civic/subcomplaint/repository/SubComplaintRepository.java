@@ -17,6 +17,9 @@ public interface SubComplaintRepository extends JpaRepository<SubComplaint, Long
     
     List<SubComplaint> findByParentComplaintId(Long parentComplaintId);
     
+    @Query("SELECT sc FROM SubComplaint sc WHERE sc.parentComplaint.complaintId = :complaintId")
+    List<SubComplaint> findByParentComplaintComplaintId(@Param("complaintId") String complaintId);
+    
     @Query("SELECT sc FROM SubComplaint sc WHERE sc.originDepartment.id = :departmentId")
     List<SubComplaint> findByOriginDepartmentId(@Param("departmentId") Long departmentId);
     

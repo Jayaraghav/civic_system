@@ -64,13 +64,62 @@ public class SubComplaintWorkerController {
     }
 
     /**
+     * GET /api/workers/sub-complaints/assignments/by-sub-complaint/{subComplaintId}
+     * Get detailed view of a specific assignment by sub-complaint ID
+     * 
+     * @param subComplaintId - Sub-complaint ID (e.g., C09H2_SUB_COM_5)
+     * @param userDetails - Authenticated worker
+     * @return Assignment details including parent complaint location, image, assigned by info, and note
+     */
+    @GetMapping("/assignments/by-sub-complaint/{subComplaintId}")
+    public ResponseEntity<SubComplaintAssignmentDetail> getAssignmentBySubComplaintId(
+            @PathVariable String subComplaintId,
+            @AuthenticationPrincipal UserPrincipal userDetails) {
+        
+        log.info("Request to get assignment detail for sub-complaint ID: {} by worker: {}", 
+                subComplaintId, userDetails.getUsername());
+        
+        Staff worker = staffRepository.findByUser(userDetails.getUser())
+                .orElseThrow(() -> new IllegalStateException("Staff not found for user: " + userDetails.getUsername()));
+        
+        SubComplaintAssignmentDetail detail = workerService.getAssignmentDetailBySubComplaintId(subComplaintId, worker.getId());
+        
+        return ResponseEntity.ok(detail);
+    }
+
+    /**
+     * GET /api/workers/sub-complaints/assignments/by-parent/{parentComplaintId}
+     * Get all sub-complaint assignments for a worker by parent complaint ID
+     * 
+     * @param parentComplaintId - Parent complaint ID (e.g., JH-DHA-DHA-bx)
+     * @param userDetails - Authenticated worker
+     * @return List of assignment details
+     */
+    @GetMapping("/assignments/by-parent/{parentComplaintId}")
+    public ResponseEntity<List<SubComplaintAssignmentDetail>> getAssignmentsByParent(
+            @PathVariable String parentComplaintId,
+            @AuthenticationPrincipal UserPrincipal userDetails) {
+        
+        log.info("Request to get assignments for parent complaint ID: {} by worker: {}", 
+                parentComplaintId, userDetails.getUsername());
+        
+        Staff worker = staffRepository.findByUser(userDetails.getUser())
+                .orElseThrow(() -> new IllegalStateException("Staff not found for user: " + userDetails.getUsername()));
+        
+        List<SubComplaintAssignmentDetail> details = workerService.getAssignmentsByParentComplaintId(parentComplaintId, worker.getId());
+        
+        return ResponseEntity.ok(details);
+    }
+
+    /**
      * GET /api/workers/sub-complaints/assignments/{assignmentId}
-     * Get detailed view of a specific assignment
+     * Get detailed view of a specific assignment (deprecated - use by-sub-complaint endpoint)
      * 
      * @param assignmentId - Assignment ID
      * @param userDetails - Authenticated worker
      * @return Assignment details
      */
+    @Deprecated
     @GetMapping("/assignments/{assignmentId}")
     public ResponseEntity<SubComplaintAssignmentDetail> getAssignmentDetail(
             @PathVariable Long assignmentId,

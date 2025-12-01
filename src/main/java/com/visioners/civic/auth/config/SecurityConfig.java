@@ -37,6 +37,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/workers/complaints/**").hasRole("FIELD_WORKER")
                         .requestMatchers("/api/users/complaints/**").hasRole("USER")
                         .requestMatchers("/api/blocks/**").hasRole("BLOCK_ADMIN")
+                        .requestMatchers("/api/sub-complaints/**").hasRole("OFFICER")
+                        .requestMatchers("/api/workers/sub-complaints/**").hasRole("FIELD_WORKER")
                         .requestMatchers("/ws/**").permitAll()        // allow websocket handshake
                         .requestMatchers("/topic/**").permitAll()     // allow broker messages
                         .requestMatchers("/app/**").permitAll()       // stomp app prefix

@@ -1,7 +1,9 @@
 package com.visioners.civic.complaint.service;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -22,6 +24,9 @@ import com.visioners.civic.complaint.model.*;
 import com.visioners.civic.complaint.repository.*;
 import com.visioners.civic.exception.*;
 import com.visioners.civic.notification.ComplaintNotificationService;
+import com.visioners.civic.subcomplaint.entity.SubComplaint;
+import com.visioners.civic.subcomplaint.entity.SubComplaintAssignment;
+import com.visioners.civic.subcomplaint.repository.SubComplaintRepository;
 import com.visioners.civic.user.entity.Users;
 import com.visioners.civic.user.repository.UsersRepository;
 import com.visioners.civic.util.ComplaintIdGenerator;
@@ -46,6 +51,7 @@ public class UserComplaintService {
     private final CommunityInteractionService communityInteractionService;
     private final ComplaintAuditService auditService;
     private final MLService mlService;
+    private final SubComplaintRepository subComplaintRepository;
 
     @Transactional
     public ComplaintRaiseResponseDTO raiseComplaint(
@@ -194,6 +200,34 @@ public class UserComplaintService {
 
         Optional<ComplaintAudio> audioOpt = audioRepository.findByComplaintId(complaint.getId());
 
+        // Fetch sub-complaints if they exist
+        List<UserSubComplaintDTO> subComplaintDTOs = new ArrayList<>();
+        List<SubComplaint> subComplaints = subComplaintRepository.findByParentComplaintId(complaint.getId());
+        
+        for (SubComplaint subComplaint : subComplaints) {
+            List<UserSubComplaintDTO.TargetDepartmentInfo> targetDeptInfos = new ArrayList<>();
+            
+            for (SubComplaintAssignment assignment : subComplaint.getAssignments()) {
+                UserSubComplaintDTO.TargetDepartmentInfo targetInfo = 
+                        UserSubComplaintDTO.TargetDepartmentInfo.builder()
+                                .targetDepartmentName(assignment.getTargetDepartment().getName())
+                                .status(assignment.getStatus())
+                                .assignedAt(assignment.getCreatedAt())
+                                .build();
+                
+                targetDeptInfos.add(targetInfo);
+            }
+            
+            UserSubComplaintDTO subComplaintDTO = UserSubComplaintDTO.builder()
+                    .subComplaintId(subComplaint.getSubComplaintId())
+                    .originDepartmentName(subComplaint.getOriginDepartment().getName())
+                    .createdAt(subComplaint.getCreatedAt())
+                    .targetDepartments(targetDeptInfos)
+                    .build();
+            
+            subComplaintDTOs.add(subComplaintDTO);
+        }
+
         return ComplaintDetailDTO.builder()
                 .complaintId(complaint.getComplaintId())
                 .description(complaint.getDescription())
@@ -212,6 +246,7 @@ public class UserComplaintService {
                         complaint.getStatus() == IssueStatus.RESOLVED
                                 ? complaint.getSolutionImageUrl() : null)
                 .communityDetail(communityInteractionService.getDetail(complaint))
+                .subComplaints(subComplaintDTOs)
                 .build();
     }
 

@@ -60,11 +60,85 @@ public class SubComplaintWorkerService {
     }
 
     /**
-     * Get detailed view of a specific assignment
+     * Get detailed view of a specific assignment by sub-complaint ID
+     * @param subComplaintId - Sub-complaint string ID
+     * @param workerId - ID of the worker
+     * @return Assignment detail
+     */
+    @Transactional(readOnly = true)
+    public SubComplaintAssignmentDetail getAssignmentDetailBySubComplaintId(String subComplaintId, Long workerId) {
+        log.info("Fetching assignment detail for sub-complaint ID: {} by worker ID: {}", subComplaintId, workerId);
+        
+        List<SubComplaintAssignment> assignments = assignmentRepository.findBySubComplaintStringId(subComplaintId);
+        if (assignments.isEmpty()) {
+            throw new IllegalArgumentException("No assignment found for sub-complaint ID: " + subComplaintId);
+        }
+        
+        // Find the assignment for this worker
+        SubComplaintAssignment assignment = assignments.stream()
+                .filter(a -> a.getAssignedTo() != null && a.getAssignedTo().getId().equals(workerId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Assignment not assigned to this worker"));
+        
+        return buildAssignmentDetail(assignment);
+    }
+
+    /**
+     * Get all assignments for a worker by parent complaint ID
+     * Only workers from the origin department (department that created the sub-complaint) can access
+     * @param parentComplaintId - Parent complaint string ID
+     * @param workerId - ID of the worker
+     * @return List of assignment details
+     */
+    @Transactional(readOnly = true)
+    public List<SubComplaintAssignmentDetail> getAssignmentsByParentComplaintId(String parentComplaintId, Long workerId) {
+        log.info("Fetching assignments for parent complaint ID: {} by worker ID: {}", parentComplaintId, workerId);
+        
+        Staff worker = staffRepository.findById(workerId)
+                .orElseThrow(() -> new IllegalArgumentException("Worker not found with ID: " + workerId));
+        
+        if (worker.getDepartment() == null) {
+            throw new IllegalStateException("Worker does not have a department assigned");
+        }
+        
+        // Get all sub-complaints for this parent
+        List<SubComplaint> subComplaints = subComplaintRepository.findByParentComplaintComplaintId(parentComplaintId);
+        
+        if (subComplaints.isEmpty()) {
+            throw new IllegalArgumentException("No sub-complaints found for parent complaint ID: " + parentComplaintId);
+        }
+        
+        // Verify worker belongs to the origin department of at least one sub-complaint
+        boolean isFromOriginDepartment = subComplaints.stream()
+                .anyMatch(sc -> sc.getOriginDepartment() != null && 
+                               sc.getOriginDepartment().getId().equals(worker.getDepartment().getId()));
+        
+        if (!isFromOriginDepartment) {
+            throw new IllegalArgumentException(
+                    "Access denied: Only workers from the origin department can view sub-complaints for this parent complaint");
+        }
+        
+        // Get all assignments for this worker across all sub-complaints
+        List<SubComplaintAssignmentDetail> assignments = subComplaints.stream()
+                .flatMap(sc -> sc.getAssignments().stream())
+                .filter(a -> a.getAssignedTo() != null && a.getAssignedTo().getId().equals(workerId))
+                .map(this::buildAssignmentDetail)
+                .collect(Collectors.toList());
+        
+        if (assignments.isEmpty()) {
+            throw new IllegalArgumentException("No assignments found for this worker under parent complaint: " + parentComplaintId);
+        }
+        
+        return assignments;
+    }
+
+    /**
+     * Get detailed view of a specific assignment (deprecated - use getAssignmentDetailBySubComplaintId)
      * @param assignmentId - ID of the assignment
      * @param workerId - ID of the worker requesting (for authorization)
      * @return Assignment details
      */
+    @Deprecated
     @Transactional(readOnly = true)
     public SubComplaintAssignmentDetail getAssignmentDetail(Long assignmentId, Long workerId) {
         log.info("Fetching assignment detail for ID: {} by worker ID: {}", assignmentId, workerId);
