@@ -44,8 +44,9 @@ public class SubComplaintService {
 
     /**
      * Get available departments in the same block as the officer
+     * Excludes the officer's own department from the list
      * @param staffId - ID of the staff member requesting help
-     * @return List of departments in the same block
+     * @return List of departments in the same block (excluding officer's department)
      */
     @Transactional(readOnly = true)
     public List<DepartmentInfoDTO> getAvailableDepartments(Long staffId) {
@@ -62,15 +63,21 @@ public class SubComplaintService {
             throw new IllegalStateException("Staff member does not have a department assigned");
         }
         
+        Long officerDepartmentId = staff.getDepartment().getId();
+        log.info("Officer's department ID: {} ({}), Block: {}", 
+                officerDepartmentId, staff.getDepartment().getName(), staff.getBlock().getName());
+        
         // Get all departments in the same block, excluding the officer's own department
-        List<Department> departments = departmentRepository.findByBlock(staff.getBlock())
-                .stream()
-                .filter(dept -> !dept.getId().equals(staff.getDepartment().getId()))
+        List<Department> allDepartmentsInBlock = departmentRepository.findByBlock(staff.getBlock());
+        log.info("Total departments in block: {}", allDepartmentsInBlock.size());
+        
+        List<Department> availableDepartments = allDepartmentsInBlock.stream()
+                .filter(dept -> !dept.getId().equals(officerDepartmentId))
                 .collect(Collectors.toList());
         
-        log.info("Found {} available departments in block: {}", departments.size(), staff.getBlock().getName());
+        log.info("Available departments (excluding officer's department): {}", availableDepartments.size());
         
-        return departments.stream()
+        return availableDepartments.stream()
                 .map(dept -> DepartmentInfoDTO.builder()
                         .departmentId(dept.getId())
                         .departmentName(dept.getName())
@@ -130,6 +137,12 @@ public class SubComplaintService {
             Department targetDepartment = departmentRepository.findById(assignmentReq.getDepartmentId())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Department not found with ID: " + assignmentReq.getDepartmentId()));
+            
+            // Validate that target department is NOT the same as origin department
+            if (targetDepartment.getId().equals(createdByStaff.getDepartment().getId())) {
+                throw new IllegalArgumentException(
+                        "Cannot assign sub-complaint to your own department. Please select a different department.");
+            }
             
             // Validate that target department is in the same block
             if (!targetDepartment.getBlock().getId().equals(createdByStaff.getBlock().getId())) {
