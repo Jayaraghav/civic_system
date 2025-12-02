@@ -37,6 +37,8 @@ public class ReopenSummaryDTO {
     private Double lat;
     private Double lon;
 
+    private boolean isFromBa;
+
     /**
      * Static factory to convert from entity to summary DTO.
      * Safe for null nested fields.

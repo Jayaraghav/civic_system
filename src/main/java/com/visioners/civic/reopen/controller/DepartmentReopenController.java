@@ -46,6 +46,7 @@ public class DepartmentReopenController {
                 .severity(r.getParentComplaint().getSeverity())
                 .createdAt(r.getCreatedAt())
                 .reopenNumber(r.getReopenNumber())
+                .isFromBa(r.getBaDecisionAt()==null?false:true)
                 .build());
         return ResponseEntity.ok(dtoPage);
     }
@@ -107,6 +108,8 @@ public class DepartmentReopenController {
                 .reopenNumber(r.getReopenNumber())
                 .createdAt(r.getCreatedAt())
                 .previousReopens(previous)
+                .isFromBa(r.getBaDecisionAt()==null?false:true)
+                .baNote(r.getBaDecisionNote())
                 .build();
 
         return ResponseEntity.ok(dto);
