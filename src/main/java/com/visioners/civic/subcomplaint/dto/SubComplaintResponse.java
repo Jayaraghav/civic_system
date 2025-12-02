@@ -31,7 +31,7 @@ public class SubComplaintResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class AssignmentInfo {
-        private Long assignmentId;
+        private String subComplaintId;
         private Long targetDepartmentId;
         private String targetDepartmentName;
         private String note;

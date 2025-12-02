@@ -331,7 +331,7 @@ public class SubComplaintService {
      */
     private SubComplaintResponse.AssignmentInfo buildAssignmentInfo(SubComplaintAssignment assignment) {
         return SubComplaintResponse.AssignmentInfo.builder()
-                .assignmentId(assignment.getId())
+                .subComplaintId(assignment.getSubComplaint().getSubComplaintId())
                 .targetDepartmentId(assignment.getTargetDepartment().getId())
                 .targetDepartmentName(assignment.getTargetDepartment().getName())
                 .note(assignment.getNote())
