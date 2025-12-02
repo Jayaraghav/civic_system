@@ -1,7 +1,7 @@
 package com.visioners.civic.blockadmin.controller;
 
 import java.time.Instant;
-import java.util.List;
+
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.visioners.civic.auth.userdetails.UserPrincipal;
 import com.visioners.civic.blockadmin.dto.BlockDepartmentListDto;
-import com.visioners.civic.blockadmin.dto.HeatmapComplaintDTO;
 import com.visioners.civic.blockadmin.dto.HeatmapResponseDTO;
 import com.visioners.civic.blockadmin.service.BlockAdminService;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.ComplaintViewDTO;

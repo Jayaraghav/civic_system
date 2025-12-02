@@ -23,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 @Slf4j
 public class DataAnalysisService {
 
-    private final DataAnalysisRepository dataAnalysisRepository;
+    
     private final BlockRepository blockRepository;
     private final BlockAnalysisQueryExecutor queryExecutor;
 
