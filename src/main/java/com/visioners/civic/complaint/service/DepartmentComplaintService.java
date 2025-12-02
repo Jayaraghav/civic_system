@@ -365,7 +365,11 @@ public class DepartmentComplaintService {
         long rejected = complaintRepository.count(spec.and(ComplaintSpecification.hasRejected()));
         long closed = complaintRepository.count(spec.and(ComplaintSpecification.hasStatus(IssueStatus.CLOSED)));
         Long officerDeptId = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        double avgRating = complaintFeedbackService.findDepartmentAvgRating(officerDeptId);
+        
+        // Convert Date to Instant for avg rating query
+        java.time.Instant fromInstant = from != null ? from.toInstant() : null;
+        java.time.Instant toInstant = to != null ? to.toInstant() : null;
+        double avgRating = complaintFeedbackService.findDepartmentAvgRating(officerDeptId, fromInstant, toInstant);
         
         return DepartmentComplaintStatisticsDTO.builder()
                 .totalComplaints(total)
@@ -518,7 +522,7 @@ public class DepartmentComplaintService {
         }
 
         // Build analytics with data
-        return buildAnalyticsWithData(allComplaints, officer);
+        return buildAnalyticsWithData(allComplaints, officer, from, to);
     }
 
     private com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO buildEmptyAnalytics(Staff officer) {
@@ -552,7 +556,7 @@ public class DepartmentComplaintService {
                 .build();
     }
 
-    private com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO buildAnalyticsWithData(java.util.List<Complaint> allComplaints, Staff officer) {
+    private com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO buildAnalyticsWithData(java.util.List<Complaint> allComplaints, Staff officer, Date from, Date to) {
         long total = allComplaints.size();
         long active = allComplaints.stream().filter(c -> 
             c.getStatus() == IssueStatus.OPEN || c.getStatus() == IssueStatus.ASSIGNED
@@ -562,7 +566,10 @@ public class DepartmentComplaintService {
         
         double resolutionRate = total > 0 ? (double) (resolved + closed) / total * 100 : 0;
         
-        double avgRating = complaintFeedbackService.findDepartmentAvgRating(officer.getDepartment().getId());
+        // Convert Date to Instant for avg rating query
+        java.time.Instant fromInstant = from != null ? from.toInstant() : null;
+        java.time.Instant toInstant = to != null ? to.toInstant() : null;
+        double avgRating = complaintFeedbackService.findDepartmentAvgRating(officer.getDepartment().getId(), fromInstant, toInstant);
 
         com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.OverallMetrics overallMetrics = 
             com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.OverallMetrics.builder()

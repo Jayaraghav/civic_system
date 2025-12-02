@@ -21,7 +21,11 @@ public interface ComplaintFeedbackRepository extends JpaRepository<ComplaintFeed
             FROM complaint 
             JOIN complaint_feedback ON complaint.id = complaint_feedback.complaint_id 
             WHERE complaint.department_id = :deptId
+            AND (CAST(:fromDate AS TIMESTAMP) IS NULL OR complaint_feedback.created_at >= CAST(:fromDate AS TIMESTAMP))
+            AND (CAST(:toDate AS TIMESTAMP) IS NULL OR complaint_feedback.created_at < CAST(:toDate AS TIMESTAMP) + INTERVAL '1 day')
     """, nativeQuery = true)
-    public double findDepartmentAvgRating(@Param("deptId") Long deptId);
+    public Double findDepartmentAvgRating(@Param("deptId") Long deptId, 
+                                          @Param("fromDate") java.time.Instant fromDate, 
+                                          @Param("toDate") java.time.Instant toDate);
 }
 
