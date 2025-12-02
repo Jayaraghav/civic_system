@@ -19,4 +19,6 @@ public class ReopenDetailDTO {
     private int reopenNumber;
     private Instant createdAt;
     private List<ReopenSummaryDTO> previousReopens;
+    private String baNote;
+    private boolean isFromBa;
 }
