@@ -217,8 +217,8 @@ public class FieldWorkerComplaintService {
 
         validateResolve(worker, complaint);
 
-        boolean isWithin = Boolean.TRUE.equals(complaintRepository.isWorkerWithinDistance(resolveComplaintDto.complaintId(),
-            resolveComplaintDto.lat(), resolveComplaintDto.lon(), WORKER_RADIUS));
+        boolean isWithin = complaintRepository.isWorkerWithinDistance(resolveComplaintDto.complaintId(),
+                resolveComplaintDto.lat(), resolveComplaintDto.lon(), WORKER_RADIUS);
 
         if (!isWithin) {
             throw new com.visioners.civic.exception.InvalidAssignmentException("Worker must be within 50 meters of complaint location to resolve it.");
@@ -245,7 +245,7 @@ public class FieldWorkerComplaintService {
 
         notificationService.notifyDepartmentOfficer(
                 complaint.getComplaintId(),
-                complaint.getAssignedBy().getUser().getId(),
+                complaint.getAssignedBy().getDepartment().getId(),
                 NotificationType.RESOLVED_COMPLAINT);
 
         // audit: worker resolved
