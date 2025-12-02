@@ -3,7 +3,6 @@ package com.visioners.civic.data_analysis_ba.service;
 import com.visioners.civic.complaint.entity.Block;
 import com.visioners.civic.complaint.repository.BlockRepository;
 import com.visioners.civic.data_analysis_ba.dto.*;
-import com.visioners.civic.data_analysis_ba.repository.DataAnalysisRepository;
 import com.visioners.civic.exception.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
