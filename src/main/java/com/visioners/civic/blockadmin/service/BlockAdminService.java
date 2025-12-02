@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import com.visioners.civic.auth.userdetails.UserPrincipal;
 import com.visioners.civic.blockadmin.dto.*;
+import com.visioners.civic.complaint.dto.departmentcomplaintdtos.ComplaintViewDTO;
 import com.visioners.civic.complaint.entity.Block;
 import com.visioners.civic.complaint.entity.Complaint;
 import com.visioners.civic.complaint.entity.Department;
@@ -21,12 +22,14 @@ import com.visioners.civic.complaint.model.NotificationType;
 import com.visioners.civic.complaint.model.ReopenStatus;
 import com.visioners.civic.complaint.repository.ComplaintRepository;
 import com.visioners.civic.complaint.service.ComplaintAuditService;
+import com.visioners.civic.complaint.service.ComplaintService;
 import com.visioners.civic.notification.ComplaintNotificationService;
 import com.visioners.civic.reopen.repository.ReopenComplaintRepository;
 import com.visioners.civic.staff.entity.Staff;
 import com.visioners.civic.staff.service.StaffService;
 import com.visioners.civic.user.entity.Users;
 import com.visioners.civic.exception.*;
+import com.visioners.civic.complaint.exception.ResourceNotFoundException;
 import com.visioners.civic.complaint.repository.DepartmentRepository;
 import com.visioners.civic.complaint.Specifications.ComplaintSpecification;
 
@@ -43,6 +46,7 @@ public class BlockAdminService {
     private final DepartmentRepository departmentRepository;
     private final ComplaintAuditService auditService;
     private final ComplaintNotificationService notificationService;
+    private final ComplaintService complaintService;
 
     // ============================================================
     // UTILITY: Get BA's block
@@ -137,7 +141,7 @@ public class BlockAdminService {
                 .orElseThrow(() -> new InvalidDepartmentException("Invalid department"));
 
         complaint.setDepartment(dept);
-        complaint.setStatus(com.visioners.civic.complaint.model.IssueStatus.ASSIGNED);
+        complaint.setStatus(com.visioners.civic.complaint.model.IssueStatus.OPEN);
         complaintRepository.save(complaint);
 
         // Audit
@@ -259,5 +263,48 @@ public class BlockAdminService {
 
     public Block getAdminBlockByUser(Users user){
         return staffService.getStaff(user).getBlock();
+    }
+
+    // ============================================================
+    // HEATMAP: Get all complaints in block with support count and coordinates
+    // ============================================================
+    public HeatmapResponseDTO getBlockComplaintsForHeatmap(UserPrincipal principal, Instant startDate, Instant endDate) {
+        Staff ba = getBA(principal);
+        Block block = ba.getBlock();
+        Long blockId = block.getId();
+        
+        List<Object[]> results = complaintRepository.findBlockComplaintsForHeatmap(blockId, startDate, endDate);
+        
+        List<HeatmapComplaintDTO> complaints = results.stream()
+                .map(row -> HeatmapComplaintDTO.builder()
+                        .complaintId((String) row[0])
+                        .supportCount(((Number) row[1]).longValue())
+                        .longitude(((Number) row[2]).doubleValue())
+                        .latitude(((Number) row[3]).doubleValue())
+                        .build())
+                .toList();
+        
+        return HeatmapResponseDTO.builder()
+                .blockName(block.getName())
+                .totalComplaints(complaints.size())
+                .complaints(complaints)
+                .build();
+    }
+
+    // ============================================================
+    // GET COMPLAINT DETAIL: Fetch complaint by ID with block validation
+    // ============================================================
+    public ComplaintViewDTO getComplaintByComplaintIdDetail(UserPrincipal principal, String complaintId) {
+        Staff ba = getBA(principal);
+        
+        Complaint complaint = complaintRepository.findByComplaintId(complaintId)
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
+        
+        // Validate that complaint belongs to the block admin's block
+        if (!complaint.getBlock().getId().equals(ba.getBlock().getId())) {
+            throw new AccessDeniedException("This complaint does not belong to your block");
+        }
+        
+        return complaintService.mapToComplaintViewDTO(complaint);
     }
 }

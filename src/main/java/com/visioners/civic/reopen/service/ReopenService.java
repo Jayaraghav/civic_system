@@ -273,7 +273,7 @@ public class ReopenService {
 
         ReopenComplaint reopen = findReopenByIdTrimmed(dto.getReopenId());
 
-        var dept = complaint.getDepartment();
+        // var dept = complaint.getDepartment();
         // Use DTO departmentId (BA chooses)
         com.visioners.civic.complaint.entity.Department department = null;
         if (dto.getDepartmentId() != null) {
