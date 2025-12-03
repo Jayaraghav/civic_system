@@ -3,6 +3,7 @@ package com.visioners.civic.complaint.controller;
 import java.io.IOException;
 import java.util.Date;
 
+import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -61,7 +62,7 @@ public class FieldWorkerComplaintController {
 
         return ResponseEntity.ok(response);
     }
-    
+
     @PostMapping(value = "/resolve", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ComplaintView> resolveProblem(@AuthenticationPrincipal UserPrincipal principal,
             @RequestPart("imageFile") MultipartFile imageFile, 
@@ -70,7 +71,7 @@ public class FieldWorkerComplaintController {
         ComplaintView response = fieldWorkerComplaintService.resolve(principal, imageFile, resolveComplaintDto);
         return ResponseEntity.ok(response);
     }
-    
+
     @GetMapping("/rejected")
     public ResponseEntity<Page<ComplaintRejectView>> rejectedComplaints(
             @AuthenticationPrincipal UserPrincipal principal,

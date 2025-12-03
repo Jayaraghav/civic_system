@@ -26,7 +26,9 @@ public record UnifiedWorkerTaskView(
     String assignedTo,
     String solutionImageUrl,
     String solutionNote,
-    
+
+    int mergeCount, //represents the number of merged complaints
+
     // Sub-complaint specific fields (null for regular complaints)
     String subComplaintId,          // e.g., "C09H2_SUB_COM_3"
     String originDepartmentName,    // Department that requested help

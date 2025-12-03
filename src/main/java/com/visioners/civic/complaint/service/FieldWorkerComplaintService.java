@@ -3,7 +3,9 @@ package com.visioners.civic.complaint.service;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 
+import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -67,47 +69,49 @@ public class FieldWorkerComplaintService {
                 .and(ComplaintSpecification.hasAssignedTo(staff));
 
         Page<Complaint> complaints = complaintRepository.findAll(specification, page);
-        
+
         // Get sub-complaint assignments
-        java.util.List<com.visioners.civic.subcomplaint.entity.SubComplaintAssignment> assignments = 
+        java.util.List<com.visioners.civic.subcomplaint.entity.SubComplaintAssignment> assignments =
                 subComplaintAssignmentRepository.findByAssignedToOrderByAssignedAtDesc(staff);
-        
+
         // Filter sub-complaint assignments by date and severity if provided
         if (from != null || to != null || severity != null) {
             assignments = assignments.stream()
                     .filter(a -> {
                         boolean matches = true;
-                        
+
                         // Date filtering
                         if (from != null) {
-                            matches = matches && a.getAssignedAt() != null && 
+                            matches = matches && a.getAssignedAt() != null &&
                                     a.getAssignedAt().isAfter(from.toInstant());
                         }
                         if (to != null) {
-                            matches = matches && a.getAssignedAt() != null && 
+                            matches = matches && a.getAssignedAt() != null &&
                                     a.getAssignedAt().isBefore(to.toInstant());
                         }
-                        
+
                         // Severity filtering (from parent complaint)
                         if (severity != null) {
-                            matches = matches && 
+                            matches = matches &&
                                     a.getSubComplaint().getParentComplaint().getSeverity() == severity;
                         }
-                        
+
                         return matches;
                     })
                     .collect(java.util.stream.Collectors.toList());
         }
-        
+
         // Combine into unified view - prioritize by creation/assignment date
-        java.util.List<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView> unifiedTasks = 
+        java.util.List<com.visioners.civic.complaint.dto.UnifiedWorkerTaskView> unifiedTasks =
                 new java.util.ArrayList<>();
-        
+
         // Add regular complaints
         complaints.getContent().forEach(complaint -> {
-            unifiedTasks.add(buildUnifiedViewFromComplaint(complaint));
+            if(complaint.getRepresentativeId() == null){
+                unifiedTasks.add(buildUnifiedViewFromComplaint(complaint));
+            }
         });
-        
+
         // Add sub-complaint assignments (limited to page size)
         int remainingSlots = page.getPageSize() - complaints.getContent().size();
         assignments.stream()
@@ -115,20 +119,20 @@ public class FieldWorkerComplaintService {
                 .forEach(assignment -> {
                     unifiedTasks.add(buildUnifiedViewFromAssignment(assignment));
                 });
-        
+
         // Sort by date (most recent first)
         unifiedTasks.sort((a, b) -> {
             // For simplicity, we'll keep the original order
             // In production, you might want to sort by a common timestamp field
             return 0;
         });
-        
+
         return new org.springframework.data.domain.PageImpl<>(
-                unifiedTasks, 
-                page, 
+                unifiedTasks,
+                page,
                 complaints.getTotalElements() + assignments.size());
     }
-    
+
     /**
      * Build unified view from regular complaint
      */
@@ -207,6 +211,7 @@ public class FieldWorkerComplaintService {
                 .build();
     }
 
+    @Transactional
     public ComplaintView resolve(UserPrincipal principal,
             MultipartFile imageFile,
             ResolveComplaintDto resolveComplaintDto) throws IOException {
@@ -233,16 +238,6 @@ public class FieldWorkerComplaintService {
 
         complaintRepository.save(complaint);
 
-        // If this resolution is for a reopen request, update reopen status
-        if (resolveComplaintDto.reopenId() != null && !resolveComplaintDto.reopenId().isBlank()) {
-            com.visioners.civic.complaint.entity.ReopenComplaint reopen = reopenComplaintRepository
-                .findByReopenId(resolveComplaintDto.reopenId())
-                .orElseThrow(() -> new com.visioners.civic.complaint.exception.ResourceNotFoundException("Reopen complaint not found"));
-
-            reopen.setStatus(com.visioners.civic.complaint.model.ReopenStatus.CLOSED);
-            reopenComplaintRepository.save(reopen);
-        }
-
         notificationService.notifyDepartmentOfficer(
                 complaint.getComplaintId(),
                 complaint.getAssignedBy().getDepartment().getId(),
@@ -267,17 +262,57 @@ public class FieldWorkerComplaintService {
             // continue on audit failure
         }
 
+        Complaint rep = complaintService.getRootRepresentative(complaint);
+        var children = complaintService.getClusterMembers(rep);
+        syncResolve(rep, children, resolveComplaintDto.lat(), resolveComplaintDto.lon());
+
         return ComplaintService.getComplaintView(complaint);
     }
 
-    private boolean validateResolve(Staff worker, Complaint complaint) {
+    //sync resolve
+    @Transactional
+    void syncResolve(Complaint rep, List<Complaint> children, double lat, double lon){
+        for(Complaint complaint : children){
+            complaint.setResolvedAt(Instant.now());
+            complaint.setSolutionImageUrl(rep.getSolutionImageUrl());
+            complaint.setSolutionNote(rep.getSolutionNote());
+            complaint.setStatus(rep.getStatus());
+
+            complaintRepository.save(complaint);
+
+            notificationService.notifyDepartmentOfficer(
+                    complaint.getComplaintId(),
+                    complaint.getAssignedBy().getDepartment().getId(),
+                    NotificationType.RESOLVED_COMPLAINT);
+
+            // audit: worker resolved
+            try {
+                auditService.log(
+                        complaint.getId(),
+                        null,
+                        ActionType.WORKER_RESOLVED,
+                        ActorType.WORKER,
+                        complaint.getAssignedTo().getId(),
+                        IssueStatus.ASSIGNED.name(),
+                        complaint.getStatus().name(),
+                        complaint.getSolutionNote(),
+                        complaint.getSolutionImageUrl(),
+                        null,
+                        lat,
+                        lon);
+            } catch (Exception ex) {
+                // continue on audit failure
+            }
+        }
+    }
+
+    private void validateResolve(Staff worker, Complaint complaint) {
         if (!worker.equals(complaint.getAssignedTo())) {
             throw new com.visioners.civic.exception.UnauthorizedActionException("Complaint " + complaint.getId() + " not assigned to staff " + worker.getId());
         }
         if (complaint.getStatus() != IssueStatus.ASSIGNED) {
             throw new com.visioners.civic.complaint.exception.InvalidStatusTransitionException("Complaint " + complaint.getId() + " is not in ASSIGNED status");
         }
-        return true;
     }
 
     public Page<ComplaintRejectView> rejectedComplaints(UserPrincipal principal, Pageable page) {

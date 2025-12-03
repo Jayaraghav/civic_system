@@ -57,7 +57,7 @@ public class UserComplaintController {
 
     /** Paginated complaints for user with optional filters */
     @GetMapping
-        public ResponseEntity<Page<ComplaintSummaryDTO>> getAllComplaints(
+    public ResponseEntity<Page<ComplaintSummaryDTO>> getAllComplaints(
             @AuthenticationPrincipal UserPrincipal principal,
             @SortDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable page,
             @RequestParam(required = false) IssueSeverity severity,

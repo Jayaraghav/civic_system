@@ -2,8 +2,11 @@ package com.visioners.civic.complaint.repository;
 
 import com.visioners.civic.complaint.entity.Complaint;
 
+import java.util.List;
 import java.util.Optional;
 
+import com.visioners.civic.complaint.model.Category;
+import com.visioners.civic.complaint.model.SubCategory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -56,4 +59,36 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
         ORDER BY c.createdAt DESC
     """)
     Page<Complaint> findReopenedComplaints(Long blockId, Pageable pageable);
+
+    @Query(
+            value = """
+        SELECT *
+        FROM complaint c
+        WHERE c.category = :category
+          AND c.sub_category = :subCategory
+          AND c.district_id = :districtId
+          AND c.block_id = :blockId
+          AND (:departmentId IS NULL OR c.department_id = :departmentId)
+          AND c.status IN ('OPEN', 'ASSIGNED')
+          AND c.representative_id IS NULL
+          AND ST_DWithin(
+                c.location_point::geography,
+                ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
+                :radius
+          )
+    """,
+            nativeQuery = true
+    )
+    List<Complaint> findPossibleMergeComplaints(
+            @Param("category") String category,
+            @Param("subCategory") String subCategory,
+            @Param("districtId") Long districtId,
+            @Param("blockId") Long blockId,
+            @Param("departmentId") Long departmentId,
+            @Param("lon") double lon,
+            @Param("lat") double lat,
+            @Param("radius") double radius
+    );
+
+    List<Complaint> findByRepresentativeId(String representativeId);
 }

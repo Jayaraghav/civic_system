@@ -1,6 +1,8 @@
 package com.visioners.civic.complaint.service;
 
 
+import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
+import com.visioners.civic.complaint.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
 import com.visioners.civic.community.service.CommunityInteractionService;
@@ -83,6 +85,7 @@ public class ComplaintService {
                 .solutionImageUrl(complaint.getSolutionImageUrl())
                 .commentCount(communityInteractionService.getCommentCount(complaint))
                 .supportCount(communityInteractionService.getSupportCount(complaint))
+                .mergeCount(complaint.getMergeCount())
                 .build();
     }
 
@@ -91,34 +94,49 @@ public class ComplaintService {
             return null;
         }
 
-        ComplaintFeedback  fb = complaintFeedbackService.getFeedbacks(complaint.getRaisedBy(), complaint).orElse(null);
-        ViewFeedbackDTO fbDto = fb ==  null ?  null : new ViewFeedbackDTO(
-            fb.getComment(),
-            fb.getRating(),
-            fb.getCreatedAt()
+        // -------------------------
+        // 1. FEEDBACK
+        // -------------------------
+        ComplaintFeedback fb = complaintFeedbackService
+                .getFeedbacks(complaint.getRaisedBy(), complaint)
+                .orElse(null);
+
+        ViewFeedbackDTO fbDto = fb == null ? null : new ViewFeedbackDTO(
+                fb.getComment(),
+                fb.getRating(),
+                fb.getCreatedAt()
         );
 
-        // Fetch sub-complaints if they exist
+
+        // -------------------------
+        // 2. SUB-COMPLAINTS (NO CHANGE)
+        // -------------------------
         List<AssignedSubDepartmentDTO> assignedSubDepartments = null;
-        List<SubComplaint> subComplaints = subComplaintRepository.findByParentComplaintId(complaint.getId());
+
+        List<SubComplaint> subComplaints = subComplaintRepository
+                .findByParentComplaintId(complaint.getId());
+
         if (!subComplaints.isEmpty()) {
             assignedSubDepartments = new ArrayList<>();
+
             for (SubComplaint subComplaint : subComplaints) {
                 List<AssignedSubDepartmentDTO.TargetDepartmentDTO> targetDepartments = new ArrayList<>();
-                
+
                 for (SubComplaintAssignment assignment : subComplaint.getAssignments()) {
+
                     AssignedSubDepartmentDTO.WorkerDetailsDTO workerDetails = null;
-                    
-                    // Add worker details if assigned
+
                     if (assignment.getAssignedTo() != null) {
                         workerDetails = AssignedSubDepartmentDTO.WorkerDetailsDTO.builder()
                                 .workerName(assignment.getAssignedTo().getUser().getUsername())
-                                .assignedByName(assignment.getAssignedBy() != null ? 
-                                        assignment.getAssignedBy().getUser().getUsername() : null)
+                                .assignedByName(
+                                        assignment.getAssignedBy() != null
+                                                ? assignment.getAssignedBy().getUser().getUsername()
+                                                : null)
                                 .build();
                     }
-                    
-                    AssignedSubDepartmentDTO.TargetDepartmentDTO targetDept = 
+
+                    targetDepartments.add(
                             AssignedSubDepartmentDTO.TargetDepartmentDTO.builder()
                                     .targetDepartmentId(assignment.getTargetDepartment().getId())
                                     .targetDepartmentName(assignment.getTargetDepartment().getName())
@@ -128,35 +146,56 @@ public class ComplaintService {
                                     .resolvedAt(assignment.getResolvedAt())
                                     .resolutionNote(assignment.getResolutionNote())
                                     .solutionImageUrl(assignment.getSolutionImageUrl())
-                                    .build();
-                    
-                    targetDepartments.add(targetDept);
+                                    .build()
+                    );
                 }
-                
-                AssignedSubDepartmentDTO subDeptDTO = AssignedSubDepartmentDTO.builder()
-                        .subComplaintId(subComplaint.getSubComplaintId())
-                        .targetDepartments(targetDepartments)
-                        .build();
-                
-                assignedSubDepartments.add(subDeptDTO);
+
+                assignedSubDepartments.add(
+                        AssignedSubDepartmentDTO.builder()
+                                .subComplaintId(subComplaint.getSubComplaintId())
+                                .targetDepartments(targetDepartments)
+                                .build()
+                );
             }
         }
 
+
+        // ---------------------------------------------------------------------
+        // 3. MERGE-COMPLAINT LOGIC (NEW + SAFE)
+        // ---------------------------------------------------------------------
+
+        // 3.1 find representative (root)
+        Complaint representative = getRootRepresentative(complaint);
+
+        boolean isRepresentative = (complaint.getRepresentativeId() == null);
+
+        // 3.2 fetch children only if this is representative
+        List<Complaint> childList = getClusterMembers(representative);
+
+        // Convert children to summary DTOs
+        List<DeptComplaintsSummaryDTO> mergedSummaries = childList.stream()
+                .map(this::mapToComplaintSummaryDTO)
+                .toList();
+
+
+        // ---------------------------------------------------------------------
+        // 4. BUILD FINAL DTO  (everything else unchanged)
+        // ---------------------------------------------------------------------
         return ComplaintViewDTO.builder()
                 .complaintId(complaint.getComplaintId())
                 .description(complaint.getDescription())
                 .status(complaint.getStatus())
-                .severity(complaint.getSeverity() != null ? complaint.getSeverity() : null)
+                .severity(complaint.getSeverity())
                 .location(convertToLocation(complaint))
                 .assignedBy(
-                    complaint.getAssignedBy() != null 
-                        ? complaint.getAssignedBy().getUser().getUsername()
-                        : null
+                        complaint.getAssignedBy() != null
+                                ? complaint.getAssignedBy().getUser().getUsername()
+                                : null
                 )
                 .assignedTo(
-                    complaint.getAssignedTo() != null 
-                        ? complaint.getAssignedTo().getUser().getUsername()
-                        : null
+                        complaint.getAssignedTo() != null
+                                ? complaint.getAssignedTo().getUser().getUsername()
+                                : null
                 )
                 .imageUrl(complaint.getImageUrl())
                 .createdAt(complaint.getCreatedAt())
@@ -170,6 +209,14 @@ public class ComplaintService {
                 .subCategory(complaint.getSubCategory().name())
                 .communityDetails(communityInteractionService.getDetail(complaint))
                 .assignedSubDepartments(assignedSubDepartments)
+
+                // -----------------------
+                // NEW MERGE FIELDS
+                // -----------------------
+                .isRepresentative(isRepresentative)
+                .mergeCount(representative.getMergeCount())
+                .mergedComplaints(mergedSummaries)
+
                 .build();
     }
 
@@ -183,5 +230,22 @@ public class ComplaintService {
                         .latitude(complaint.getLocationPoint().getY())
                         .longitude(complaint.getLocationPoint().getX())
                         .build();
+    }
+
+    public Complaint getRepresentative(Complaint c) {
+        if (c.getRepresentativeId() == null) return c; // itself representative
+        return complaintRepository.findByComplaintId(c.getRepresentativeId())
+                .orElseThrow(() -> new ComplaintNotFoundException("Representative complaint not found"));
+    }
+
+    public Complaint getRootRepresentative(Complaint c) {
+        if (c.getRepresentativeId() == null) return c;
+        Complaint rep = complaintRepository.findByComplaintId(c.getRepresentativeId())
+                .orElseThrow(() -> new ComplaintNotFoundException("Representative not found"));
+        return getRootRepresentative(rep); // recursion flattening
+    }
+
+    public List<Complaint> getClusterMembers(Complaint rep) {
+        return complaintRepository.findByRepresentativeId(rep.getComplaintId());
     }
 }
