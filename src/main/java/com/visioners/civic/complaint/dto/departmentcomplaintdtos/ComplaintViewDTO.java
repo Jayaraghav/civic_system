@@ -3,6 +3,7 @@ package com.visioners.civic.complaint.dto.departmentcomplaintdtos;
 import java.time.Instant;
 import java.util.List;
 
+import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
 import com.visioners.civic.complaint.model.IssueSeverity;
 import com.visioners.civic.complaint.model.IssueStatus;
 import com.visioners.civic.complaint.model.Location;
@@ -35,5 +36,10 @@ public class ComplaintViewDTO {
 
     private ComplaintCommunityDetailDTO communityDetails;
     private List<AssignedSubDepartmentDTO> assignedSubDepartments;
+
+    List<DeptComplaintsSummaryDTO> mergedComplaints;
+    int mergeCount;
+
+    boolean isRepresentative;
 }
 

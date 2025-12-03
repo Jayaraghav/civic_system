@@ -109,4 +109,9 @@ public class ComplaintSpecification {
         return (root, query, cb) -> 
             cb.equal(root.get("rejected"), true);
     }
+
+    public static Specification<Complaint> hasRepresentativeIdNull(){
+        return (root, query, cb) ->
+                        cb.isNull(root.get("representativeId"));
+    }
 }

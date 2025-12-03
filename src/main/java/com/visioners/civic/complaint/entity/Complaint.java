@@ -128,6 +128,15 @@ public class Complaint {
     @Column(name = "rejection_note")
     private String rejectionNote;
 
+    // Complaint.java
+
+    @Column(name = "representative_id")
+    private String representativeId;   // null => this is representative
+
+    @Builder.Default
+    @Column(name = "merge_count")
+    private Integer mergeCount = 0;    // number of complaints merged into this rep
+
     // -------------------- TIMESTAMPS -------------------- //
 
     @CreationTimestamp
@@ -149,4 +158,9 @@ public class Complaint {
     @Builder.Default
     @Column(name = "reopen_blocked", nullable = false)
     private boolean reopenBlocked = false;
+
+
+    public void incrementMergeCount(){
+        this.mergeCount++;
+    }
 }

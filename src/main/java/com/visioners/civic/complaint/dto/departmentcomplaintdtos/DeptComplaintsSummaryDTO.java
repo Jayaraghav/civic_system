@@ -26,5 +26,7 @@ public record DeptComplaintsSummaryDTO(
     String solutionImageUrl,
 
     long supportCount,
-    long commentCount
+    long commentCount,
+
+    int mergeCount
 ){}

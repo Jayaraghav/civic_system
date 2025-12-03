@@ -1,10 +1,10 @@
 package com.visioners.civic.complaint.service;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+
+import com.visioners.civic.util.GeoUtils;
+import io.jsonwebtoken.lang.Assert;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.springframework.data.domain.Page;
@@ -52,6 +52,7 @@ public class UserComplaintService {
     private final ComplaintAuditService auditService;
     private final MLService mlService;
     private final SubComplaintRepository subComplaintRepository;
+    private final ComplaintService complaintService;
 
     @Transactional
     public ComplaintRaiseResponseDTO raiseComplaint(
@@ -60,12 +61,18 @@ public class UserComplaintService {
             MultipartFile audioFile,
             UserPrincipal principal) throws IOException {
 
+        // ---------------------------
+        // 1. Validate & Fetch User
+        // ---------------------------
         Users user = usersRepository.findByMobileNumber(principal.getUsername())
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
 
         validateCategory(request.category(), request.subcategory());
         validateMLImage(imageFile);
 
+        // ---------------------------
+        // 2. Extract Location
+        // ---------------------------
         Location loc = request.location();
         Point point = createPoint(loc.getLatitude(), loc.getLongitude());
 
@@ -75,48 +82,97 @@ public class UserComplaintService {
         Block block = blockRepository.findByName(loc.getBlock())
                 .orElseThrow(() -> new InvalidBlockException("Invalid block"));
 
+        // ---------------------------
+        // 3. ML Department Prediction
+        // ---------------------------
         String departmentName = mlService.routeDepartment(request.description());
 
         Department department;
         boolean mlUnknown = false;
-        IssueStatus status;
 
         if (departmentName.equalsIgnoreCase("UNKNOWN")) {
-            // ML could not classify → BA must route it later
             department = null;
             mlUnknown = true;
-            status = IssueStatus.PENDING;
         } else {
-            status = IssueStatus.OPEN;
             department = departmentRepository
                     .findByNameAndBlockId(departmentName, block.getId())
                     .orElseThrow(() -> new InvalidDepartmentException("Invalid department for block"));
         }
 
+        // ---------------------------
+        // 4. Generate Complaint ID, upload image
+        // ---------------------------
         String complaintId = complaintIdGenerator.generateComplaintId(loc);
         String imageUrl = s3Service.uploadFile(imageFile, user.getId());
 
+        // ---------------------------
+        // 5. MERGE MATCHING LOGIC
+        // ---------------------------
+        Complaint root = null;
+
+        if (!mlUnknown) {
+            List<Complaint> cluster = complaintRepository.findPossibleMergeComplaints(
+                    request.category().name(),
+                    request.subcategory().name(),
+                    district.getId(),
+                    block.getId(),
+                    department == null ? null : department.getId(),
+                    point.getX(),
+                    point.getY(),
+                    20 // meters
+            );
+
+            if (!cluster.isEmpty()) {
+                root = complaintService.getRootRepresentative(cluster.get(0)); // collapse any chain
+                root.incrementMergeCount();
+                complaintRepository.save(root);
+            }
+        }
+
+        // ---------------------------
+        // 6. Determine Status & Representative
+        // ---------------------------
+        String representativeId = (root != null) ? root.getComplaintId() : null;
+        IssueStatus effectiveStatus;
+
+        if (mlUnknown) {
+            effectiveStatus = IssueStatus.PENDING;
+        } else if (root != null) {
+            effectiveStatus = root.getStatus(); // inherit representative status
+        } else {
+            effectiveStatus = IssueStatus.OPEN;
+        }
+
+        // ---------------------------
+        // 7. Create Complaint
+        // ---------------------------
         Complaint complaint = Complaint.builder()
                 .complaintId(complaintId)
                 .description(request.description())
-                .severity(IssueSeverity.MEDIUM) // Later upgraded by ML
+                .severity(IssueSeverity.MEDIUM)
                 .locationPoint(point)
                 .imageUrl(imageUrl)
                 .category(request.category())
                 .subCategory(request.subcategory())
-                .status(status)
+                .status(effectiveStatus)
                 .raisedBy(user)
                 .district(district)
                 .block(block)
                 .department(department)
+                .representativeId(representativeId)
+                .mergeCount(0)
                 .build();
 
-        complaint = complaintRepository.save(complaint);
+        complaintRepository.save(complaint);
 
-        // Optional audio
+        // ---------------------------
+        // 8. Audio Upload
+        // ---------------------------
         handleAudioUpload(audioFile, complaint, user);
 
-        // Notify if ML classified dept
+        // ---------------------------
+        // 9. Notifications
+        // ---------------------------
         if (!mlUnknown) {
             notificationService.notifyDepartmentOfficer(
                     complaintId,
@@ -127,10 +183,13 @@ public class UserComplaintService {
             notificationService.notifyBlockAdmin(
                     complaintId,
                     complaint.getBlock().getId(),
-                    NotificationType.FOR_ROUTING);
+                    NotificationType.FOR_ROUTING
+            );
         }
 
-        // Audit: CREATED
+        // ---------------------------
+        // 10. Audit
+        // ---------------------------
         auditService.log(
                 complaint.getId(),
                 null,
@@ -146,6 +205,9 @@ public class UserComplaintService {
                 loc.getLongitude()
         );
 
+        // ---------------------------
+        // 11. Return Response
+        // ---------------------------
         return new ComplaintRaiseResponseDTO(
                 complaint.getComplaintId(),
                 mlUnknown ? -1 : (complaint.getDepartment() == null ? -1 : complaint.getDepartment().getId()),
@@ -155,6 +217,7 @@ public class UserComplaintService {
                 complaint.getCreatedAt()
         );
     }
+
 
     public Page<ComplaintSummaryDTO> getAllComplaints(
             UserPrincipal principal,
@@ -292,7 +355,7 @@ public class UserComplaintService {
 
     private Point createPoint(double lat, double lon) {
         try {
-            return com.visioners.civic.util.GeoUtils.toPoint(geometryFactory, lat, lon);
+            return GeoUtils.toPoint(geometryFactory, lat, lon);
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid coordinates");
         }

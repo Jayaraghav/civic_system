@@ -2,8 +2,12 @@ package com.visioners.civic.complaint.service;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 
+import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
+import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -12,6 +16,7 @@ import com.visioners.civic.auth.userdetails.UserPrincipal;
 import com.visioners.civic.complaint.Specifications.ComplaintSpecification;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.AssignComplaintDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.ComplaintViewDTO;
+import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentComplaintStatisticsDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DeptComplaintsSummaryDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.RejectComplaintDto;
@@ -65,7 +70,8 @@ public class DepartmentComplaintService {
                 .and(ComplaintSpecification.hasBlock(officer.getBlock()))
                 .and(ComplaintSpecification.hasSeverity(severity))
                 .and(ComplaintSpecification.hasStatus(status))
-                .and(ComplaintSpecification.hasDate(from, to));
+                .and(ComplaintSpecification.hasDate(from, to))
+                .and(ComplaintSpecification.hasRepresentativeIdNull());
 
         Page<Complaint> complaints = complaintRepository.findAll(specification, page);
 
@@ -73,28 +79,13 @@ public class DepartmentComplaintService {
     }
 
     /** Assign complaint to worker */
+    @Transactional
     public ComplaintViewDTO assignComplaint(UserPrincipal principal, AssignComplaintDTO dto) {
         Staff officer = staffService.getStaff(principal.getUser());
         Staff worker = staffService.getStaff(dto.getWorkerId());
+
         // If this assignment is for a ReopenComplaint, operate on its parent complaint
-        Complaint complaint;
-        ReopenComplaint reopen = null;
-        
-        if (dto.getReopenId() != null && !dto.getReopenId().isBlank()) {
-            reopen = reopenComplaintRepository.findByReopenId(dto.getReopenId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Reopen complaint not found"));
-
-            // confirm officer department ownership
-            Long reopenDeptId = reopen.getDepartment() == null ? (reopen.getParentComplaint().getDepartment() == null ? null : reopen.getParentComplaint().getDepartment().getId()) : reopen.getDepartment().getId();
-            Long officerDeptIdCheck = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-            if (reopenDeptId == null || officerDeptIdCheck == null || !reopenDeptId.equals(officerDeptIdCheck)) {
-                throw new IllegalArgumentException("Reopen complaint does not belong to your department");
-            }
-
-            complaint = reopen.getParentComplaint();
-        } else {
-            complaint = complaintService.getComplaintByComplaintId(dto.getComplaintId());
-        }
+        Complaint complaint = complaintService.getComplaintByComplaintId(dto.getComplaintId());
 
         validateAssignment(complaint, officer, worker);
 
@@ -105,16 +96,6 @@ public class DepartmentComplaintService {
         complaint.setActionedAt(Instant.now());
 
         complaintRepository.save(complaint);
-
-        if (reopen != null) {
-            // mark reopen as assigned
-            reopen.setStatus(com.visioners.civic.complaint.model.ReopenStatus.ASSIGNED);
-            // ensure reopen references department
-            if (reopen.getDepartment() == null && complaint.getDepartment() != null) {
-                reopen.setDepartment(complaint.getDepartment());
-            }
-            reopenComplaintRepository.save(reopen);
-        }
 
         // notification to the user 
         smsService.sendSms(
@@ -148,97 +129,58 @@ public class DepartmentComplaintService {
             // continue on audit failure
         }
 
-        return complaintService.mapToComplaintViewDTO(complaint);
-    }
+        Complaint rep = complaintService.getRootRepresentative(complaint);
+        var children = complaintService.getClusterMembers(rep);
 
-    /** Assign reopen to a worker by reopenId */
-    public ComplaintViewDTO assignReopen(UserPrincipal principal, String reopenId, com.visioners.civic.complaint.dto.departmentcomplaintdtos.ReopenAssignDTO dto) {
-        Staff officer = staffService.getStaff(principal.getUser());
-
-        ReopenComplaint reopen = reopenComplaintRepository.findByReopenId(reopenId)
-                .orElseThrow(() -> new com.visioners.civic.complaint.exception.ResourceNotFoundException("Reopen complaint not found"));
-
-        // department access
-        Long reopenDeptId = reopen.getDepartment() == null ? (reopen.getParentComplaint().getDepartment() == null ? null : reopen.getParentComplaint().getDepartment().getId()) : reopen.getDepartment().getId();
-        Long officerDeptIdCheck = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        if (reopenDeptId == null || officerDeptIdCheck == null || !reopenDeptId.equals(officerDeptIdCheck)) {
-            throw new IllegalArgumentException("Reopen complaint does not belong to your department");
-        }
-
-        Staff worker = staffService.getStaff(dto.getWorkerId());
-
-        Complaint complaint = reopen.getParentComplaint();
-
-        // assign parent complaint
-        complaint.setAssignedBy(officer);
-        complaint.setAssignedTo(worker);
-        complaint.setAssignedAt(Instant.now());
-        complaint.setStatus(IssueStatus.ASSIGNED);
-        complaint.setActionedAt(Instant.now());
-
-        complaintRepository.save(complaint);
-
-        // update reopen status
-        reopen.setStatus(com.visioners.civic.complaint.model.ReopenStatus.ASSIGNED);
-        reopenComplaintRepository.save(reopen);
-
-        // notifications
-        smsService.sendSms(
-                complaint.getRaisedBy().getMobileNumber(),
-                "Dear Citizen, your reopened complaint (" + complaint.getComplaintId() + ") has been assigned to our field worker " + worker.getUser().getUsername() + "."
-        );
-
-        notificationService.notifyFieldWorker(complaint.getComplaintId(), worker.getUser().getId(), NotificationType.ASSIGNED_COMPLAINT);
-
-        try {
-            auditService.log(
-                    complaint.getId(),
-                    null,
-                    ActionType.ASSIGNED,
-                    ActorType.OFFICER,
-                    officer.getUser().getId(),
-                    IssueStatus.OPEN.name(),
-                    complaint.getStatus().name(),
-                    "Assigned due to reopen: " + reopenId,
-                    null,
-                    null,
-                    complaint.getLocationPoint().getY(),
-                    complaint.getLocationPoint().getX());
-        } catch (Exception ex) {
-            // ignore
-        }
+        syncAssign(rep, children);
 
         return complaintService.mapToComplaintViewDTO(complaint);
     }
 
-    
+    @Transactional
+    void syncAssign(Complaint rep, List<Complaint> children){
+        for(Complaint complaint : children){
+            complaint.setAssignedBy(rep.getAssignedBy());
+            complaint.setAssignedTo(rep.getAssignedTo());
+            complaint.setAssignedAt(rep.getAssignedAt());
+            complaint.setStatus(rep.getStatus());
+            complaint.setActionedAt(rep.getActionedAt());
 
-    /** Reject a reopen: set reopen status to REJECTED and attach note */
-    public ComplaintViewDTO rejectReopen(UserPrincipal principal, String reopenId, com.visioners.civic.complaint.dto.departmentcomplaintdtos.ReopenRejectDTO dto) {
-        Staff officer = staffService.getStaff(principal.getUser());
+            complaintRepository.save(complaint);
 
-        ReopenComplaint reopen = reopenComplaintRepository.findByReopenId(reopenId)
-                .orElseThrow(() -> new com.visioners.civic.complaint.exception.ResourceNotFoundException("Reopen complaint not found"));
+            // notification to the user
+            smsService.sendSms(
+                    complaint.getRaisedBy().getMobileNumber(),
+                    "Dear Citizen, your complaint (" + complaint.getComplaintId() +
+                            ") has been assigned to our field worker " + complaint.getAssignedTo().getUser().getUsername() +
+                            ". We appreciate your contribution toward a cleaner city."
+            );
 
-        Long reopenDeptId = reopen.getDepartment() == null ? (reopen.getParentComplaint().getDepartment() == null ? null : reopen.getParentComplaint().getDepartment().getId()) : reopen.getDepartment().getId();
-        Long officerDeptIdCheck = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        if (reopenDeptId == null || officerDeptIdCheck == null || !reopenDeptId.equals(officerDeptIdCheck)) {
-            throw new IllegalArgumentException("Reopen complaint does not belong to your department");
+            notificationService.notifyUser(complaint.getComplaintId(), complaint.getRaisedBy().getId(), NotificationType.ASSIGNED_COMPLAINT);
+
+            // audit: assigned
+            try {
+                auditService.log(
+                        complaint.getId(),
+                        null,
+                        ActionType.ASSIGNED,
+                        ActorType.OFFICER,
+                        complaint.getAssignedBy().getUser().getId(),
+                        IssueStatus.OPEN.name(),
+                        complaint.getStatus().name(),
+                        "",
+                        null,
+                        null,
+                        complaint.getLocationPoint().getY(),
+                        complaint.getLocationPoint().getX());
+            } catch (Exception ex) {
+                // continue on audit failure
+            }
         }
-
-        reopen.setBaDecisionBy(officer);
-        reopen.setBaDecisionAt(Instant.now());
-        reopen.setBaDecisionNote(dto.getRejectionNote());
-        reopen.setStatus(com.visioners.civic.complaint.model.ReopenStatus.REJECTED);
-        reopenComplaintRepository.save(reopen);
-
-        // Optionally notify user
-        notificationService.notifyUser(reopen.getParentComplaint().getComplaintId(), reopen.getParentComplaint().getRaisedBy().getId(), NotificationType.REJECTED_COMPLAINT);
-
-        return complaintService.mapToComplaintViewDTO(reopen.getParentComplaint());
     }
 
     /** Approve resolved complaint */
+    @Transactional
     public ComplaintViewDTO approveComplaint(UserPrincipal principal, String complaintId) {
         Staff officer = staffService.getStaff(principal.getUser());
         Complaint complaint = complaintService.getComplaintByComplaintId(complaintId);
@@ -283,36 +225,59 @@ public class DepartmentComplaintService {
             // ignore
         }
 
+        //merge complaints
+        var rep = complaintService.getRootRepresentative(complaint);
+        var children = complaintService.getClusterMembers(rep);
+
+        syncApprove(rep, children);
+
         return complaintService.mapToComplaintViewDTO(complaint);
     }
 
+    @Transactional
+    void syncApprove(Complaint rep, List<Complaint> children){
+        for(Complaint complaint : children){
+            complaint.setRejected(rep.isRejected());
+            complaint.setStatus(rep.getStatus());
+            complaint.setActionedBy(rep.getActionedBy());
+            complaintRepository.save(complaint);
+
+            //notification to the user
+            smsService.sendSms(
+                    complaint.getRaisedBy().getMobileNumber(),
+                    "Your complaint (" + complaint.getComplaintId() +
+                            ") has been approved and officially closed. Thank you for helping improve our community!"
+            );
+
+            // notify the original user who raised the complaint (pass Users.id)
+            notificationService.notifyUser(complaint.getComplaintId(), complaint.getRaisedBy().getId(), NotificationType.APPROVED_COMPLAINT);
+
+            // audit: officer approved
+            try {
+                auditService.log(
+                        complaint.getId(),
+                        null,
+                        ActionType.OFFICER_APPROVED,
+                        ActorType.OFFICER,
+                        complaint.getActionedBy().getUser().getId(),
+                        IssueStatus.RESOLVED.name(),
+                        complaint.getStatus().name(),
+                        "",
+                        complaint.getSolutionImageUrl(),
+                        null,
+                        complaint.getLocationPoint().getY(),
+                        complaint.getLocationPoint().getX());
+            } catch (Exception ex) {
+                // ignore
+            }
+        }
+    }
 
     /** Reject resolved complaint */
+    @Transactional
     public ComplaintViewDTO rejectComplaint(UserPrincipal principal, RejectComplaintDto dto) {
+
         Staff officer = staffService.getStaff(principal.getUser());
-        // If rejecting a reopen request
-        if (dto.reopenId() != null && !dto.reopenId().isBlank()) {
-            ReopenComplaint reopen = reopenComplaintRepository.findByReopenId(dto.reopenId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Reopen complaint not found"));
-
-            Long reopenDeptId = reopen.getDepartment() == null ? (reopen.getParentComplaint().getDepartment() == null ? null : reopen.getParentComplaint().getDepartment().getId()) : reopen.getDepartment().getId();
-            Long officerDeptIdCheck = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-            if (reopenDeptId == null || officerDeptIdCheck == null || !reopenDeptId.equals(officerDeptIdCheck)) {
-                throw new IllegalArgumentException("Reopen complaint does not belong to your department");
-            }
-
-            reopen.setStatus(com.visioners.civic.complaint.model.ReopenStatus.REJECTED);
-            reopen.setBaDecisionBy(officer);
-            reopen.setBaDecisionAt(Instant.now());
-            reopen.setBaDecisionNote(dto.rejectionNote());
-            reopenComplaintRepository.save(reopen);
-
-            // notify user that reopen was rejected
-            notificationService.notifyUser(reopen.getParentComplaint().getComplaintId(), reopen.getParentComplaint().getRaisedBy().getId(), NotificationType.REOPENED_COMPLAINT);
-
-            return complaintService.mapToComplaintViewDTO(reopen.getParentComplaint());
-        }
-
         Complaint complaint = complaintService.getComplaintByComplaintId(dto.complaintId());
 
         validateRejection(complaint, officer);
@@ -344,7 +309,47 @@ public class DepartmentComplaintService {
         } catch (Exception ex) {
             // ignore
         }
+
+        //merge complaints
+        Complaint rep = complaintService.getRootRepresentative(complaint);
+        var children = complaintService.getClusterMembers(rep);
+
+        syncReject(rep, children);
+
         return complaintService.mapToComplaintViewDTO(complaint);
+    }
+
+    @Transactional
+    void syncReject(Complaint rep, List<Complaint> children) {
+        for(Complaint complaint : children){
+            complaint.setRejected(rep.isRejected());
+            complaint.setStatus(rep.getStatus());
+            complaint.setActionedBy(rep.getActionedBy());
+            complaint.setRejectionNote(rep.getRejectionNote());
+
+            complaintRepository.save(complaint);
+
+            notificationService.notifyFieldWorker(complaint.getComplaintId(), complaint.getAssignedTo().getUser().getId(), NotificationType.REJECTED_COMPLAINT);
+
+            // audit: officer rejected
+            try {
+                auditService.log(
+                        complaint.getId(),
+                        null,
+                        ActionType.OFFICER_REJECTED,
+                        ActorType.OFFICER,
+                        complaint.getActionedBy().getUser().getId(),
+                        IssueStatus.RESOLVED.name(),
+                        complaint.getStatus().name(),
+                        complaint.getRejectionNote(),
+                        null,
+                        null,
+                        complaint.getLocationPoint().getY(),
+                        complaint.getLocationPoint().getX());
+            } catch (Exception ex) {
+                // ignore
+            }
+        }
     }
 
     /** Complaint statistics for department */
@@ -391,73 +396,11 @@ public class DepartmentComplaintService {
 
         Long complaintDeptId = complaint.getDepartment() == null ? null : complaint.getDepartment().getId();
         Long officerDeptIdLocal = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        if (complaintDeptId == null || officerDeptIdLocal == null || !complaintDeptId.equals(officerDeptIdLocal)) {
+        if (complaintDeptId == null || !complaintDeptId.equals(officerDeptIdLocal)) {
             throw new IllegalArgumentException("Complaint does not belong to your department");
         }
 
         return complaintService.mapToComplaintViewDTO(complaint);
-    }
-
-    /** View reopens for department with optional date filters */
-    public Page<ReopenSummaryDTO> viewDeptReopens(UserPrincipal principal, Pageable page, Date from, Date to) {
-        Staff officer = staffService.getStaff(principal.getUser());
-
-        java.time.Instant fromInst = from == null ? null : from.toInstant();
-        java.time.Instant toInst = to == null ? null : to.toInstant();
-
-        // Build dynamic Specification so we only bind non-null parameters to SQL.
-        Long officerDeptForSpec = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        org.springframework.data.jpa.domain.Specification<com.visioners.civic.complaint.entity.ReopenComplaint> spec;
-        if (officerDeptForSpec == null) {
-            spec = (root, query, cb) -> cb.isNull(root.get("department"));
-        } else {
-            spec = (root, query, cb) -> cb.equal(root.get("department").get("id"), officerDeptForSpec);
-        }
-
-        if (fromInst != null) {
-            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), fromInst));
-        }
-
-        if (toInst != null) {
-            spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("createdAt"), toInst));
-        }
-
-        Page<com.visioners.civic.complaint.entity.ReopenComplaint> reopens = reopenComplaintRepository.findAll(spec, page);
-
-        return reopens.map(ReopenSummaryDTO::fromEntity);
-    }
-
-    /**
-     * Get reopen detail by reopenId for department officers. Ensures department access.
-     */
-    public com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenDetailDTO getReopenDetail(UserPrincipal principal, String reopenId) {
-        Staff officer = staffService.getStaff(principal.getUser());
-
-        ReopenComplaint reopen = reopenComplaintRepository.findByReopenId(reopenId)
-                .orElseThrow(() -> new com.visioners.civic.complaint.exception.ResourceNotFoundException("Reopen complaint not found"));
-
-        // Determine department ownership: reopen may have explicit department or inherit from parent complaint
-        Long reopenDeptId = reopen.getDepartment() == null ? (reopen.getParentComplaint().getDepartment() == null ? null : reopen.getParentComplaint().getDepartment().getId()) : reopen.getDepartment().getId();
-        Long officerDeptIdCheck = officer.getDepartment() == null ? null : officer.getDepartment().getId();
-        if (reopenDeptId == null || officerDeptIdCheck == null || !reopenDeptId.equals(officerDeptIdCheck)) {
-            throw new IllegalArgumentException("Reopen complaint does not belong to your department");
-        }
-
-        java.util.List<ReopenComplaint> all = reopenComplaintRepository.findByParentComplaint(reopen.getParentComplaint());
-        java.util.List<com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenSummaryDTO> previous = new java.util.ArrayList<>();
-        for (ReopenComplaint r : all) {
-            if (!r.getReopenId().equals(reopen.getReopenId())) {
-                previous.add(com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenSummaryDTO.fromEntity(r));
-            }
-        }
-
-        com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenSummaryDTO current = com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenSummaryDTO.fromEntity(reopen);
-
-        return com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenDetailDTO.builder()
-                .parentComplaintId(reopen.getParentComplaint().getComplaintId())
-                .currentReopen(current)
-                .previousReopens(previous)
-                .build();
     }
 
     // ---------------- Validation Methods ----------------
@@ -502,7 +445,7 @@ public class DepartmentComplaintService {
     }
 
     /** Get comprehensive analytics for department portal */
-    public com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO getDepartmentAnalytics(UserPrincipal principal, Date from, Date to) {
+    public DepartmentAnalyticsDTO getDepartmentAnalytics(UserPrincipal principal, Date from, Date to) {
         Staff officer = staffService.getStaff(principal.getUser());
 
         // Build base specification for department
@@ -525,7 +468,7 @@ public class DepartmentComplaintService {
         return buildAnalyticsWithData(allComplaints, officer, from, to);
     }
 
-    private com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO buildEmptyAnalytics(Staff officer) {
+    private DepartmentAnalyticsDTO buildEmptyAnalytics(Staff officer) {
         return com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.builder()
                 .departmentId(officer.getDepartment().getId())
                 .departmentName(officer.getDepartment().getName())
@@ -556,7 +499,7 @@ public class DepartmentComplaintService {
                 .build();
     }
 
-    private com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO buildAnalyticsWithData(java.util.List<Complaint> allComplaints, Staff officer, Date from, Date to) {
+    private DepartmentAnalyticsDTO buildAnalyticsWithData(java.util.List<Complaint> allComplaints, Staff officer, Date from, Date to) {
         long total = allComplaints.size();
         long active = allComplaints.stream().filter(c -> 
             c.getStatus() == IssueStatus.OPEN || c.getStatus() == IssueStatus.ASSIGNED
@@ -645,7 +588,7 @@ public class DepartmentComplaintService {
                 .build();
     }
 
-    private java.util.List<com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.TrendDataPoint> calculateDailyTrends(java.util.List<Complaint> complaints) {
+    private List<DepartmentAnalyticsDTO.TrendDataPoint> calculateDailyTrends(java.util.List<Complaint> complaints) {
         java.util.Map<String, com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.TrendDataPoint> trendsMap = new java.util.TreeMap<>();
         
         for (Complaint c : complaints) {
@@ -743,14 +686,14 @@ public class DepartmentComplaintService {
 
         java.util.List<Complaint> closedComplaints = complaints.stream()
             .filter(c -> c.getStatus() == IssueStatus.CLOSED && c.getResolvedAt() != null && c.getActionedAt() != null)
-            .collect(java.util.stream.Collectors.toList());
+            .toList();
         
         double avgApprovalTime = closedComplaints.stream()
             .mapToDouble(c -> java.time.Duration.between(c.getResolvedAt(), c.getActionedAt()).toHours())
             .average().orElse(0.0);
 
         long totalRejected = complaints.stream().filter(Complaint::isRejected).count();
-        double rejectionRate = complaints.size() > 0 ? (double) totalRejected / complaints.size() * 100 : 0;
+        double rejectionRate = !complaints.isEmpty() ? (double) totalRejected / complaints.size() * 100 : 0;
 
         return com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentAnalyticsDTO.PerformanceMetrics.builder()
             .avgAssignmentTimeHours(avgAssignmentTime)
