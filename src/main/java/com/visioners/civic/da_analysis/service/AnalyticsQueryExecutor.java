@@ -2,13 +2,17 @@ package com.visioners.civic.da_analysis.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -17,184 +21,300 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Executor for analytics PostgreSQL functions.
+ * All functions follow the same parameter pattern: (entity_id, start_date, end_date)
+ * 
+ * Comprehensive error handling for:
+ * - PostgreSQL ROUND function errors (division by zero, invalid precision)
+ * - NULL value errors (null pointer, null argument)
+ * - Index out of bounds errors (array index, string index)
+ * - SQL syntax errors
+ * - Connection/timeout errors
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalyticsQueryExecutor {
 
     private final DataSource dataSource;
+    private final AnalyticsQueryRegistry queryRegistry;
 
+    /**
+     * Execute any analytics function asynchronously.
+     * Parameters: (entity_id, start_date, end_date)
+     */
     @Async("analyticsExecutor")
     public CompletableFuture<Map<String, Object>> executeQuery(
-            String queryName,
-            String sqlQuery,
-            Long districtId,
+            String functionName,
+            String sqlCall,
+            Long entityId,
+            Timestamp startDate,
+            Timestamp endDate
+    ) {
+        return executeFunction(functionName, sqlCall, entityId, startDate, endDate);
+    }
+
+    /**
+     * Core function execution logic with comprehensive error handling.
+     * All PostgreSQL functions follow the pattern: SELECT * FROM function_name(id, start_date, end_date)
+     */
+    private CompletableFuture<Map<String, Object>> executeFunction(
+            String functionName,
+            String sqlCall,
+            Long entityId,
             Timestamp startDate,
             Timestamp endDate
     ) {
         return CompletableFuture.supplyAsync(() -> {
+            long queryStartTime = System.currentTimeMillis();
+            
             try {
-                log.info("Executing query: {} for district: {}", queryName, districtId);
-                
-                // Create a new JdbcTemplate with its own connection
-                JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-                
-                // Count placeholders in the query
-                int placeholderCount = sqlQuery.length() - sqlQuery.replace("?", "").length();
-                
-                // Build parameter array based on placeholder count
-                Object[] params;
-                switch (placeholderCount) {
-                    case 3:
-                        // Standard: districtId, startDate, endDate
-                        params = new Object[]{districtId, startDate, endDate};
-                        break;
-                    case 5:
-                        // For staff_workload_analysis: startDate, endDate, districtId, startDate, endDate
-                        // For cost_benefit_analysis: startDate, endDate, startDate, endDate, districtId
-                        if (queryName.equals("staff_workload_analysis")) {
-                            params = new Object[]{startDate, endDate, districtId, startDate, endDate};
-                        } else {
-                            params = new Object[]{startDate, endDate, startDate, endDate, districtId};
-                        }
-                        break;
-                    case 6:
-                        // For department_performance_comparison & block_wise_analysis: districtId, startDate, endDate, districtId, startDate, endDate
-                        params = new Object[]{districtId, startDate, endDate, districtId, startDate, endDate};
-                        break;
-                    case 7:
-                        // For department_performance_comparison with sub_complaints: districtId, startDate, endDate, districtId, startDate, endDate, districtId
-                        params = new Object[]{districtId, startDate, endDate, districtId, startDate, endDate, districtId};
-                        break;
-                    case 13:
-                        // For cross_department_comparison: 6 pairs of (startDate, endDate) + districtId
-                        params = new Object[]{
-                            startDate, endDate,  // c.created_at filter
-                            startDate, endDate,  // c.status = 'RESOLVED' filter
-                            startDate, endDate,  // avg_resolution_hours filter
-                            startDate, endDate,  // cf.rating filter
-                            startDate, endDate,  // total_reopens filter
-                            startDate, endDate,  // sub_complaints filter
-                            districtId          // WHERE b.district_id
-                        };
-                        break;
-
-                    case 17:
-                        // For block_benchmarking_analysis: 8 pairs of (startDate, endDate) + districtId
-                        params = new Object[]{
-                            startDate, endDate,  // total_complaints
-                            startDate, endDate,  // resolved_complaints
-                            startDate, endDate,  // open_complaints
-                            startDate, endDate,  // avg_resolution_hours
-                            startDate, endDate,  // avg_feedback_rating
-                            startDate, endDate,  // total_reopens
-                            startDate, endDate,  // high_severity_complaints
-                            startDate, endDate,  // active_citizens
-                            districtId          // WHERE b.district_id
-                        };
-                        break;
-
-                    default:
-                        // Fallback: repeat districtId, startDate, endDate pattern
-                        params = new Object[placeholderCount];
-                        for (int i = 0; i < placeholderCount; i += 3) {
-                            int remaining = placeholderCount - i;
-                            if (remaining >= 3) {
-                                params[i] = districtId;
-                                params[i + 1] = startDate;
-                                params[i + 2] = endDate;
-                            } else if (remaining == 2) {
-                                params[i] = startDate;
-                                params[i + 1] = endDate;
-                            } else if (remaining == 1) {
-                                params[i] = districtId;
-                            }
-                        }
-                        break;
+                // Validate input parameters - handle NULL errors
+                if (entityId == null) {
+                    log.warn("NULL entity ID for function: {}", functionName);
+                    return buildErrorResponse(functionName, queryStartTime, 
+                        "Entity ID cannot be null", "NullParameterException");
+                }
+                if (startDate == null || endDate == null) {
+                    log.warn("NULL date parameter for function: {}", functionName);
+                    return buildErrorResponse(functionName, queryStartTime, 
+                        "Date parameters cannot be null", "NullParameterException");
                 }
                 
-                // Execute the direct SQL query with parameters
+                log.info("Executing function: {} for entity: {} from {} to {}", 
+                    functionName, entityId, startDate, endDate);
+                
+                // Create a new JdbcTemplate with its own connection from the pool
+                JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+                
+                // All functions have exactly 3 parameters: (entity_id, start_date, end_date)
+                Object[] params = new Object[]{entityId, startDate, endDate};
+                
+                // Execute the function call
                 List<Map<String, Object>> results = jdbcTemplate.query(
-                    sqlQuery,
-                    (rs, rowNum) -> convertResultSetToMap(rs),
+                    sqlCall,
+                    (rs, rowNum) -> convertResultSetToMap(rs, functionName),
                     params
                 );
                 
-                Map<String, Object> response = new HashMap<>();
-                response.put("query_name", queryName);
-                response.put("graph_type", getGraphType(queryName));
-                response.put("data", results.isEmpty() ? new ArrayList<>() : results);
-                response.put("record_count", results.size());
+                // Get graph type from registry
+                String graphType = getGraphType(functionName);
                 
-                log.info("Successfully executed query: {} with {} records", queryName, results.size());
+                long executionTime = System.currentTimeMillis() - queryStartTime;
+                
+                Map<String, Object> response = new HashMap<>();
+                response.put("query_name", functionName);
+                response.put("graph_type", graphType);
+                response.put("data", results != null ? results : new ArrayList<>());
+                response.put("record_count", results != null ? results.size() : 0);
+                response.put("execution_time_ms", executionTime);
+                response.put("error", false);
+                
+                log.info("Successfully executed function: {} with {} records in {} ms", 
+                    functionName, results != null ? results.size() : 0, executionTime);
+                
                 return response;
                 
+            } catch (BadSqlGrammarException e) {
+                // Handle SQL syntax errors including ROUND function errors
+                log.error("SQL Grammar error in function {}: {}", functionName, e.getMessage());
+                return handleSqlError(functionName, queryStartTime, e);
+                
+            } catch (DataAccessException e) {
+                // Handle database access errors (connection, timeout, etc.)
+                log.error("Data access error in function {}: {}", functionName, e.getMessage());
+                return handleDataAccessError(functionName, queryStartTime, e);
+                
+            } catch (NullPointerException e) {
+                // Handle null pointer exceptions
+                log.error("Null pointer error in function {}: {}", functionName, e.getMessage(), e);
+                return buildErrorResponse(functionName, queryStartTime, 
+                    "Null value encountered during execution", "NullPointerException");
+                
+            } catch (IndexOutOfBoundsException e) {
+                // Handle index out of bounds errors
+                log.error("Index out of bounds error in function {}: {}", functionName, e.getMessage(), e);
+                return buildErrorResponse(functionName, queryStartTime, 
+                    "Index out of bounds: " + sanitizeErrorMessage(e.getMessage()), "IndexOutOfBoundsException");
+                
             } catch (Exception e) {
-                log.error("Error executing query: {} - {}", queryName, e.getMessage(), e);
-                Map<String, Object> errorResponse = new HashMap<>();
-                errorResponse.put("query_name", queryName);
-                errorResponse.put("error", true);
-                errorResponse.put("error_message", e.getMessage());
-                errorResponse.put("error_type", e.getClass().getSimpleName());
-                errorResponse.put("data", new ArrayList<>());
-                errorResponse.put("record_count", 0);
-                return errorResponse;
+                // Handle any other unexpected errors
+                log.error("Unexpected error executing function {}: {}", functionName, e.getMessage(), e);
+                return buildErrorResponse(functionName, queryStartTime, 
+                    sanitizeErrorMessage(e.getMessage()), e.getClass().getSimpleName());
             }
         });
     }
 
-    private Map<String, Object> convertResultSetToMap(ResultSet rs) throws SQLException {
+    /**
+     * Handle SQL errors including PostgreSQL ROUND function errors.
+     */
+    private Map<String, Object> handleSqlError(String functionName, long startTime, BadSqlGrammarException e) {
+        String message = e.getMessage();
+        String errorType = "SqlGrammarException";
+        
+        // Check for specific PostgreSQL ROUND function errors
+        if (message != null) {
+            if (message.contains("division by zero")) {
+                errorType = "DivisionByZeroException";
+                message = "Division by zero error in ROUND function calculation";
+            } else if (message.contains("ROUND") || message.contains("round")) {
+                errorType = "RoundFunctionException";
+                message = "Error in ROUND function: " + sanitizeErrorMessage(message);
+            } else if (message.contains("invalid input syntax")) {
+                errorType = "InvalidInputException";
+                message = "Invalid input for numeric calculation";
+            } else if (message.contains("numeric field overflow")) {
+                errorType = "NumericOverflowException";
+                message = "Numeric value overflow in calculation";
+            }
+        }
+        
+        return buildErrorResponse(functionName, startTime, message, errorType);
+    }
+
+    /**
+     * Handle database access errors.
+     */
+    private Map<String, Object> handleDataAccessError(String functionName, long startTime, DataAccessException e) {
+        String message = e.getMessage();
+        String errorType = "DataAccessException";
+        
+        if (message != null) {
+            if (message.contains("Connection") || message.contains("connection")) {
+                errorType = "ConnectionException";
+                message = "Database connection error";
+            } else if (message.contains("timeout") || message.contains("Timeout")) {
+                errorType = "TimeoutException";
+                message = "Query execution timeout";
+            } else if (message.contains("null value") || message.contains("NULL")) {
+                errorType = "NullValueException";
+                message = "NULL value error in database operation";
+            }
+        }
+        
+        return buildErrorResponse(functionName, startTime, sanitizeErrorMessage(message), errorType);
+    }
+
+    /**
+     * Build a standardized error response.
+     */
+    private Map<String, Object> buildErrorResponse(String functionName, long startTime, 
+                                                    String errorMessage, String errorType) {
+        long executionTime = System.currentTimeMillis() - startTime;
+        
+        Map<String, Object> errorResponse = new HashMap<>();
+        errorResponse.put("query_name", functionName);
+        errorResponse.put("graph_type", getGraphType(functionName));
+        errorResponse.put("error", true);
+        errorResponse.put("error_message", errorMessage != null ? errorMessage : "Unknown error");
+        errorResponse.put("error_type", errorType);
+        errorResponse.put("data", new ArrayList<>());
+        errorResponse.put("record_count", 0);
+        errorResponse.put("execution_time_ms", executionTime);
+        
+        return errorResponse;
+    }
+
+    /**
+     * Convert a ResultSet row to a Map with proper type handling.
+     * Handles null values, BigDecimal (from ROUND), Timestamp, Date, and other types gracefully.
+     */
+    private Map<String, Object> convertResultSetToMap(ResultSet rs, String functionName) throws SQLException {
         Map<String, Object> row = new HashMap<>();
-        int columnCount = rs.getMetaData().getColumnCount();
+        ResultSetMetaData metaData = rs.getMetaData();
+        int columnCount = metaData.getColumnCount();
         
         for (int i = 1; i <= columnCount; i++) {
-            String columnName = rs.getMetaData().getColumnLabel(i);
-            Object value = rs.getObject(i);
+            String columnName = metaData.getColumnLabel(i);
             
-            // Handle null values
-            if (value == null) {
+            try {
+                Object value = rs.getObject(i);
+                
+                // Handle null values - critical for preventing NullPointerException
+                if (value == null || rs.wasNull()) {
+                    row.put(columnName, null);
+                    continue;
+                }
+                
+                // Convert types appropriately
+                if (value instanceof BigDecimal) {
+                    // Handle BigDecimal from ROUND function - preserve precision
+                    BigDecimal bd = (BigDecimal) value;
+                    // Check for special values that might cause issues
+                    if (bd.scale() > 10) {
+                        // Limit precision to prevent JSON serialization issues
+                        row.put(columnName, bd.setScale(4, java.math.RoundingMode.HALF_UP));
+                    } else {
+                        row.put(columnName, bd);
+                    }
+                } else if (value instanceof Timestamp) {
+                    row.put(columnName, value.toString());
+                } else if (value instanceof Date) {
+                    row.put(columnName, value.toString());
+                } else if (value instanceof java.sql.Date) {
+                    row.put(columnName, value.toString());
+                } else if (value instanceof Number) {
+                    // Handle all numeric types (Integer, Long, Double, etc.)
+                    row.put(columnName, value);
+                } else if (value instanceof Boolean) {
+                    row.put(columnName, value);
+                } else if (value instanceof byte[]) {
+                    // Handle binary data
+                    row.put(columnName, "[binary data]");
+                } else if (value instanceof java.sql.Array) {
+                    // Handle PostgreSQL arrays
+                    try {
+                        Object[] array = (Object[]) ((java.sql.Array) value).getArray();
+                        row.put(columnName, array);
+                    } catch (Exception e) {
+                        log.warn("Error converting array column {} in {}: {}", columnName, functionName, e.getMessage());
+                        row.put(columnName, value.toString());
+                    }
+                } else {
+                    // Convert everything else to String safely
+                    row.put(columnName, value.toString());
+                }
+            } catch (SQLException e) {
+                // Handle individual column read errors - don't fail entire row
+                log.warn("Error reading column {} in function {}: {}", columnName, functionName, e.getMessage());
                 row.put(columnName, null);
-                continue;
-            }
-            
-            // Convert BigDecimal to appropriate format
-            if (value instanceof BigDecimal) {
-                BigDecimal bd = (BigDecimal) value;
-                // Keep as BigDecimal for precision
-                row.put(columnName, bd);
-            } else if (value instanceof Timestamp) {
-                row.put(columnName, value.toString());
-            } else if (value instanceof java.sql.Date) {
-                row.put(columnName, value.toString());
-            } else {
-                row.put(columnName, value);
+            } catch (Exception e) {
+                // Catch any unexpected errors during conversion
+                log.warn("Unexpected error converting column {} in function {}: {}", 
+                    columnName, functionName, e.getMessage());
+                row.put(columnName, null);
             }
         }
         
         return row;
     }
 
-    private String getGraphType(String queryName) {
-        Map<String, String> graphTypes = Map.ofEntries(
-            Map.entry("district_kpi_metrics", "KPI_DASHBOARD"),
-            Map.entry("department_performance_comparison", "GROUPED_BAR_CHART"),
-            Map.entry("block_wise_analysis", "STACKED_BAR_CHART"),
-            Map.entry("complaint_category_analysis", "DONUT_CHART"),
-            Map.entry("daily_trend_analysis", "MULTI_LINE_CHART"),
-            Map.entry("reopen_analysis", "HEATMAP"),
-            Map.entry("feedback_analysis", "RADAR_CHART"),
-            Map.entry("sub_complaint_analysis", "MULTI_LINE_TIMELINE"),
-            Map.entry("response_time_analysis", "BOX_WHISKER_PLOT"),
-            Map.entry("community_engagement_analysis", "SCATTER_BUBBLE"),
-            Map.entry("staff_workload_analysis", "GAUGE_DASHBOARD"),
-            Map.entry("severity_trend_analysis", "STACKED_AREA_CHART"),
-            Map.entry("cross_department_comparison", "RADAR_COMPARISON"),
-            Map.entry("complaint_escalation_analysis", "TREE_MAP"),
-            Map.entry("predictive_trend_analysis", "FORECAST_LINE_CHART"),
-            Map.entry("cost_benefit_analysis", "BUBBLE_CHART"),
-            Map.entry("risk_assessment_matrix", "RISK_MATRIX"),
-            Map.entry("block_benchmarking_analysis", "RADAR_COMPARISON")
-        );
-        return graphTypes.getOrDefault(queryName, "UNKNOWN");
+    /**
+     * Get the graph type for a function from the registry.
+     */
+    private String getGraphType(String functionName) {
+        AnalyticsQueryRegistry.FunctionDefinition def = queryRegistry.getFunction(functionName);
+        if (def != null) {
+            return def.getGraphType();
+        }
+        return "TABLE"; // Default fallback
+    }
+
+    /**
+     * Sanitize error messages to remove sensitive information.
+     */
+    private String sanitizeErrorMessage(String message) {
+        if (message == null) {
+            return "Unknown error occurred";
+        }
+        // Remove potential SQL injection or sensitive data from error messages
+        String sanitized = message.replaceAll("(?i)(password|secret|key|token)\\s*=\\s*\\S+", "$1=***");
+        // Truncate very long messages
+        if (sanitized.length() > 500) {
+            sanitized = sanitized.substring(0, 500) + "...";
+        }
+        return sanitized;
     }
 }

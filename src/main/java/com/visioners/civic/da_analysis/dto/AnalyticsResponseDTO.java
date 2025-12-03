@@ -31,6 +31,9 @@ public class AnalyticsResponseDTO {
     @JsonProperty("district_id")
     private Long districtId;
     
+    @JsonProperty("block_id")
+    private Long blockId;
+    
     @JsonProperty("start_date")
     private String startDate;
     
