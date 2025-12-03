@@ -427,6 +427,13 @@ public class SubComplaintWorkerService {
      * Build assignment detail DTO
      */
     private SubComplaintAssignmentDetail buildAssignmentDetail(SubComplaintAssignment assignment) {
+        // Include solution image URL only when status is RESOLVED or CLOSED
+        String solutionUrl = null;
+        SubComplaintStatus status = assignment.getStatus();
+        if (status == SubComplaintStatus.RESOLVED || status == SubComplaintStatus.CLOSED) {
+            solutionUrl = assignment.getSolutionImageUrl();
+        }
+        
         return SubComplaintAssignmentDetail.builder()
                 .assignmentId(assignment.getId())
                 .subComplaintId(assignment.getSubComplaint().getSubComplaintId())
@@ -445,8 +452,9 @@ public class SubComplaintWorkerService {
                         ? assignment.getAssignedBy().getUser().getUsername() 
                         : null)
                 .assignedAt(assignment.getAssignedAt())
+                .imageUrl(assignment.getImageUrl())
                 .resolutionNote(assignment.getResolutionNote())
-                .solutionImageUrl(assignment.getSolutionImageUrl())
+                .solutionImageUrl(solutionUrl)
                 .solutionLat(assignment.getSolutionLat())
                 .solutionLon(assignment.getSolutionLon())
                 .resolvedAt(assignment.getResolvedAt())
