@@ -41,5 +41,7 @@ public class SubComplaintResponse {
         private Instant assignedAt;
         private String resolutionNote;
         private Instant resolvedAt;
+        private String imageUrl;
+        private String solutionImageUrl;
     }
 }

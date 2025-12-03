@@ -154,6 +154,7 @@ public class SubComplaintService {
                     .targetDepartment(targetDepartment)
                     .note(assignmentReq.getNote())
                     .status(SubComplaintStatus.OPEN)
+                    .imageUrl(parentComplaint.getImageUrl())
                     .build();
             
             subComplaint.addAssignment(assignment);
@@ -330,6 +331,13 @@ public class SubComplaintService {
      * Helper method to build assignment info DTO
      */
     private SubComplaintResponse.AssignmentInfo buildAssignmentInfo(SubComplaintAssignment assignment) {
+        // Include solution image URL only when status is RESOLVED or CLOSED
+        String solutionUrl = null;
+        SubComplaintStatus status = assignment.getStatus();
+        if (status == SubComplaintStatus.RESOLVED || status == SubComplaintStatus.CLOSED) {
+            solutionUrl = assignment.getSolutionImageUrl();
+        }
+        
         return SubComplaintResponse.AssignmentInfo.builder()
                 .subComplaintId(assignment.getSubComplaint().getSubComplaintId())
                 .targetDepartmentId(assignment.getTargetDepartment().getId())
@@ -345,6 +353,8 @@ public class SubComplaintService {
                 .assignedAt(assignment.getAssignedAt())
                 .resolutionNote(assignment.getResolutionNote())
                 .resolvedAt(assignment.getResolvedAt())
+                .imageUrl(assignment.getImageUrl())
+                .solutionImageUrl(solutionUrl)
                 .build();
     }
 

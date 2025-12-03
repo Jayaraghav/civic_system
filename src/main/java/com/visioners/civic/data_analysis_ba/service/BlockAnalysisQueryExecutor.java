@@ -1,7 +1,8 @@
 package com.visioners.civic.data_analysis_ba.service;
 
 import com.visioners.civic.data_analysis_ba.dto.*;
-import com.visioners.civic.data_analysis_ba.repository.DataAnalysisRepository;
+import com.visioners.civic.data_analysis_ba.repository.DataAnalysisFunctionRepository;
+import com.visioners.civic.data_analysis_ba.repository.DataAnalysisFunctionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -15,24 +16,27 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Executor service for running block analysis queries concurrently
- * Uses async thread pool to execute multiple database queries in parallel
+ * Uses async thread pool to execute PostgreSQL functions in parallel
+ * All queries now use database functions for better performance and easier parameter handling
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BlockAnalysisQueryExecutor {
 
-    private final DataAnalysisRepository dataAnalysisRepository;
+    private final DataAnalysisFunctionRepository functionRepository;
 
     @Async("blockAnalysisExecutor")
     public CompletableFuture<BlockStatsDto> executeBlockStatsQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing block stats query for blockId: {}", blockId);
-                return dataAnalysisRepository.getBlockStats(blockId, startDate, endDate)
-                        .orElse(createEmptyBlockStats());
+                log.debug("Executing get_block_stats_fixed function for blockId: {}", blockId);
+                return functionRepository.getBlockStats(blockId, startDate, endDate);
+            } catch (DataAnalysisFunctionException e) {
+                log.error("Error executing get_block_stats_fixed: blockId={}, error={}", blockId, e.getMessage(), e);
+                return createEmptyBlockStats();
             } catch (Exception e) {
-                log.error("Error executing block stats query: {}", e.getMessage(), e);
+                log.error("Unexpected error executing get_block_stats_fixed: {}", e.getMessage(), e);
                 return createEmptyBlockStats();
             }
         });
@@ -42,11 +46,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<ComplaintTrendDto>> executeComplaintTrendsQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing complaint trends query for blockId: {}", blockId);
-                List<ComplaintTrendDto> trends = dataAnalysisRepository.getComplaintTrends(blockId, startDate, endDate);
-                return trends != null ? trends : new ArrayList<>();
+                log.debug("Executing get_complaint_trends function for blockId: {}", blockId);
+                return functionRepository.getComplaintTrends(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing complaint trends query: {}", e.getMessage(), e);
+                log.error("Error executing get_complaint_trends: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -56,11 +59,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<CategoryStatsDto>> executeCategoryStatsQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing category stats query for blockId: {}", blockId);
-                List<CategoryStatsDto> stats = dataAnalysisRepository.getCategoryStats(blockId, startDate, endDate);
-                return stats != null ? stats : new ArrayList<>();
+                log.debug("Executing get_category_stats function for blockId: {}", blockId);
+                return functionRepository.getCategoryStats(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing category stats query: {}", e.getMessage(), e);
+                log.error("Error executing get_category_stats: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -70,11 +72,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<SubCategoryPerformanceDto>> executeSubCategoryPerformanceQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing sub-category performance query for blockId: {}", blockId);
-                List<SubCategoryPerformanceDto> performance = dataAnalysisRepository.getSubCategoryPerformance(blockId, startDate, endDate);
-                return performance != null ? performance : new ArrayList<>();
+                log.debug("Executing get_sub_category_performance function for blockId: {}", blockId);
+                return functionRepository.getSubCategoryPerformance(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing sub-category performance query: {}", e.getMessage(), e);
+                log.error("Error executing get_sub_category_performance: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -84,11 +85,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<DepartmentPerformanceDto>> executeDepartmentPerformanceQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing department performance query for blockId: {}", blockId);
-                List<DepartmentPerformanceDto> performance = dataAnalysisRepository.getDepartmentPerformance(blockId, startDate, endDate);
-                return performance != null ? performance : new ArrayList<>();
+                log.debug("Executing get_department_performance function for blockId: {}", blockId);
+                return functionRepository.getDepartmentPerformance(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing department performance query: {}", e.getMessage(), e);
+                log.error("Error executing get_department_performance: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -98,11 +98,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<ReopenAnalysisByCategoryDto>> executeReopenAnalysisByCategoryQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing reopen analysis by category query for blockId: {}", blockId);
-                List<ReopenAnalysisByCategoryDto> analysis = dataAnalysisRepository.getReopenAnalysisByCategory(blockId, startDate, endDate);
-                return analysis != null ? analysis : new ArrayList<>();
+                log.debug("Executing get_reopen_analysis_by_category function for blockId: {}", blockId);
+                return functionRepository.getReopenAnalysisByCategory(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing reopen analysis by category query: {}", e.getMessage(), e);
+                log.error("Error executing get_reopen_analysis_by_category: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -112,11 +111,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<ReopenStatusDistributionDto>> executeReopenStatusDistributionQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing reopen status distribution query for blockId: {}", blockId);
-                List<ReopenStatusDistributionDto> distribution = dataAnalysisRepository.getReopenStatusDistribution(blockId, startDate, endDate);
-                return distribution != null ? distribution : new ArrayList<>();
+                log.debug("Executing get_reopen_status_distribution function for blockId: {}", blockId);
+                return functionRepository.getReopenStatusDistribution(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing reopen status distribution query: {}", e.getMessage(), e);
+                log.error("Error executing get_reopen_status_distribution: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -126,11 +124,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<FeedbackRatingDistributionDto>> executeFeedbackRatingDistributionQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing feedback rating distribution query for blockId: {}", blockId);
-                List<FeedbackRatingDistributionDto> distribution = dataAnalysisRepository.getFeedbackRatingDistribution(blockId, startDate, endDate);
-                return distribution != null ? distribution : new ArrayList<>();
+                log.debug("Executing get_feedback_rating_distribution function for blockId: {}", blockId);
+                return functionRepository.getFeedbackRatingDistribution(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing feedback rating distribution query: {}", e.getMessage(), e);
+                log.error("Error executing get_feedback_rating_distribution: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -140,11 +137,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<CategoryFeedbackAnalysisDto>> executeCategoryFeedbackAnalysisQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing category feedback analysis query for blockId: {}", blockId);
-                List<CategoryFeedbackAnalysisDto> analysis = dataAnalysisRepository.getCategoryFeedbackAnalysis(blockId, startDate, endDate);
-                return analysis != null ? analysis : new ArrayList<>();
+                log.debug("Executing get_category_feedback_analysis function for blockId: {}", blockId);
+                return functionRepository.getCategoryFeedbackAnalysis(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing category feedback analysis query: {}", e.getMessage(), e);
+                log.error("Error executing get_category_feedback_analysis: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -154,11 +150,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<SubComplaintOriginAnalysisDto>> executeSubComplaintOriginAnalysisQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing sub-complaint origin analysis query for blockId: {}", blockId);
-                List<SubComplaintOriginAnalysisDto> analysis = dataAnalysisRepository.getSubComplaintOriginAnalysis(blockId, startDate, endDate);
-                return analysis != null ? analysis : new ArrayList<>();
+                log.debug("Executing get_sub_complaint_origin_analysis function for blockId: {}", blockId);
+                return functionRepository.getSubComplaintOriginAnalysis(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing sub-complaint origin analysis query: {}", e.getMessage(), e);
+                log.error("Error executing get_sub_complaint_origin_analysis: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -168,11 +163,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<SubComplaintAssignmentResponseDto>> executeSubComplaintAssignmentResponseQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing sub-complaint assignment response query for blockId: {}", blockId);
-                List<SubComplaintAssignmentResponseDto> response = dataAnalysisRepository.getSubComplaintAssignmentResponse(blockId, startDate, endDate);
-                return response != null ? response : new ArrayList<>();
+                log.debug("Executing get_sub_complaint_assignment_response function for blockId: {}", blockId);
+                return functionRepository.getSubComplaintAssignmentResponse(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing sub-complaint assignment response query: {}", e.getMessage(), e);
+                log.error("Error executing get_sub_complaint_assignment_response: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -182,11 +176,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<WorkloadIntensityDto>> executeWorkloadIntensityQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing workload intensity query for blockId: {}", blockId);
-                List<WorkloadIntensityDto> intensity = dataAnalysisRepository.getWorkloadIntensity(blockId, startDate, endDate);
-                return intensity != null ? intensity : new ArrayList<>();
+                log.debug("Executing get_workload_intensity function for blockId: {}", blockId);
+                return functionRepository.getWorkloadIntensity(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing workload intensity query: {}", e.getMessage(), e);
+                log.error("Error executing get_workload_intensity: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -196,11 +189,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<StaffPerformanceDto>> executeStaffPerformanceQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing staff performance query for blockId: {}", blockId);
-                List<StaffPerformanceDto> performance = dataAnalysisRepository.getStaffPerformance(blockId, startDate, endDate);
-                return performance != null ? performance : new ArrayList<>();
+                log.debug("Executing get_staff_performance function for blockId: {}", blockId);
+                return functionRepository.getStaffPerformance(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing staff performance query: {}", e.getMessage(), e);
+                log.error("Error executing get_staff_performance: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -210,11 +202,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<ComplaintStatusFunnelDto>> executeComplaintStatusFunnelQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing complaint status funnel query for blockId: {}", blockId);
-                List<ComplaintStatusFunnelDto> funnel = dataAnalysisRepository.getComplaintStatusFunnel(blockId, startDate, endDate);
-                return funnel != null ? funnel : new ArrayList<>();
+                log.debug("Executing get_complaint_status_funnel function for blockId: {}", blockId);
+                return functionRepository.getComplaintStatusFunnel(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing complaint status funnel query: {}", e.getMessage(), e);
+                log.error("Error executing get_complaint_status_funnel: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -224,11 +215,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<SeverityEscalationPatternDto>> executeSeverityEscalationPatternQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing severity escalation pattern query for blockId: {}", blockId);
-                List<SeverityEscalationPatternDto> pattern = dataAnalysisRepository.getSeverityEscalationPattern(blockId, startDate, endDate);
-                return pattern != null ? pattern : new ArrayList<>();
+                log.debug("Executing get_severity_escalation_pattern function for blockId: {}", blockId);
+                return functionRepository.getSeverityEscalationPattern(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing severity escalation pattern query: {}", e.getMessage(), e);
+                log.error("Error executing get_severity_escalation_pattern: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -238,11 +228,10 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<List<InterDepartmentCollaborationDto>> executeInterDepartmentCollaborationQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing inter-department collaboration query for blockId: {}", blockId);
-                List<InterDepartmentCollaborationDto> collaboration = dataAnalysisRepository.getInterDepartmentCollaboration(blockId, startDate, endDate);
-                return collaboration != null ? collaboration : new ArrayList<>();
+                log.debug("Executing get_inter_department_collaboration function for blockId: {}", blockId);
+                return functionRepository.getInterDepartmentCollaboration(blockId, startDate, endDate);
             } catch (Exception e) {
-                log.error("Error executing inter-department collaboration query: {}", e.getMessage(), e);
+                log.error("Error executing get_inter_department_collaboration: blockId={}, error={}", blockId, e.getMessage(), e);
                 return new ArrayList<>();
             }
         });
@@ -252,12 +241,27 @@ public class BlockAnalysisQueryExecutor {
     public CompletableFuture<PredictivePerformanceIndicatorsDto> executePredictivePerformanceIndicatorsQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                log.debug("Executing predictive performance indicators query for blockId: {}", blockId);
-                return dataAnalysisRepository.getPredictivePerformanceIndicators(blockId, startDate, endDate)
-                        .orElse(createEmptyPredictiveIndicators());
-            } catch (Exception e) {
-                log.error("Error executing predictive performance indicators query: {}", e.getMessage(), e);
+                log.debug("Executing get_predictive_performance_indicators function for blockId: {}", blockId);
+                return functionRepository.getPredictivePerformanceIndicators(blockId, startDate, endDate);
+            } catch (DataAnalysisFunctionException e) {
+                log.error("Error executing get_predictive_performance_indicators: blockId={}, error={}", blockId, e.getMessage(), e);
                 return createEmptyPredictiveIndicators();
+            } catch (Exception e) {
+                log.error("Unexpected error executing get_predictive_performance_indicators: {}", e.getMessage(), e);
+                return createEmptyPredictiveIndicators();
+            }
+        });
+    }
+
+    @Async("blockAnalysisExecutor")
+    public CompletableFuture<List<DepartmentComparativeAnalysisDto>> executeDepartmentComparativeAnalysisQuery(Long blockId, LocalDateTime startDate, LocalDateTime endDate) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                log.debug("Executing get_department_comparative_analysis function for blockId: {}", blockId);
+                return functionRepository.getDepartmentComparativeAnalysis(blockId, startDate, endDate);
+            } catch (Exception e) {
+                log.error("Error executing get_department_comparative_analysis: blockId={}, error={}", blockId, e.getMessage(), e);
+                return new ArrayList<>();
             }
         });
     }

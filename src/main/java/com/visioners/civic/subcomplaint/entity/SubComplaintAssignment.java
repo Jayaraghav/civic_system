@@ -98,6 +98,12 @@ public class SubComplaintAssignment {
     private String resolutionNote;
 
     /**
+     * Image URL from parent complaint (copied when assignment is created)
+     */
+    @Column(name = "image_url")
+    private String imageUrl;
+
+    /**
      * Solution image URL uploaded by worker (stored in S3)
      */
     @Column(name = "solution_image_url")
