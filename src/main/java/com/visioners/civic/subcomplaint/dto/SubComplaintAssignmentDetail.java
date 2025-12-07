@@ -35,6 +35,9 @@ public class SubComplaintAssignmentDetail {
     private String assignedByStaffName;
     private Instant assignedAt;
     
+    // Image URL (copied from parent complaint when assignment created)
+    private String imageUrl;
+    
     // Resolution info
     private String resolutionNote;
     private String solutionImageUrl;

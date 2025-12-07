@@ -44,6 +44,7 @@ public class SecurityConfig {
                         .requestMatchers("/topic/**").permitAll()     // allow broker messages
                         .requestMatchers("/app/**").permitAll()       // stomp app prefix
                         .requestMatchers("/ws-test/index.html").permitAll()
+                        .requestMatchers("/api/da/analysis/**").hasRole("DA")
                         .anyRequest()
                         .authenticated()
                 )

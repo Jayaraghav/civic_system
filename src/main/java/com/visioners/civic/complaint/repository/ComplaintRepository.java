@@ -2,6 +2,7 @@ package com.visioners.civic.complaint.repository;
 
 import com.visioners.civic.complaint.entity.Complaint;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -91,4 +92,22 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
     );
 
     List<Complaint> findByRepresentativeId(String representativeId);
+    @Query(value = """
+        SELECT 
+            c.complaint_id as complaintId,
+            COALESCE(COUNT(cs.id), 0) as supportCount,
+            ST_X(c.location_point::geometry) as longitude,
+            ST_Y(c.location_point::geometry) as latitude
+        FROM complaint c
+        LEFT JOIN community_support cs ON cs.complaint_id = c.id
+        WHERE c.block_id = :blockId
+        AND (CAST(:startDate AS timestamp) IS NULL OR c.created_at >= CAST(:startDate AS timestamp))
+        AND (CAST(:endDate AS timestamp) IS NULL OR c.created_at <= CAST(:endDate AS timestamp))
+        GROUP BY c.id, c.complaint_id, c.location_point
+        ORDER BY c.created_at DESC
+    """, nativeQuery = true)
+    List<Object[]> findBlockComplaintsForHeatmap(
+        @Param("blockId") Long blockId,
+        @Param("startDate") Instant startDate,
+        @Param("endDate") Instant endDate);
 }
