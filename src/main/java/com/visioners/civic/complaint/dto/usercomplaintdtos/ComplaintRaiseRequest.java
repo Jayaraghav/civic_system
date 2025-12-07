@@ -12,5 +12,6 @@ public record ComplaintRaiseRequest(
     @NotBlank(message = "description can't be empty") String description,
     @NotNull(message = "location cannot be empty") Location location,
     @NotNull(message = "category cannot be empty") Category category,
-    @NotNull(message = "subcategory cannot be empty") SubCategory subcategory
+    @NotNull(message = "subcategory cannot be empty") SubCategory subcategory,
+    Long deptId
 ) {}
