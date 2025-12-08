@@ -13,7 +13,7 @@ public class ComplaintIdGenerator {
     private final CounterService counterService;
     
     public String generateComplaintId(Location location) {
-        String statecode = safeCode(location.getState(), 2);
+        String statecode = safeCode("Jharkhand", 2);
         String districtcode = safeCode(location.getDistrict(), 3);
         String blockcode = safeCode(location.getBlock(), 3);
 

@@ -4,10 +4,8 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 
-import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -21,7 +19,6 @@ import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DepartmentCompl
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.DeptComplaintsSummaryDTO;
 import com.visioners.civic.complaint.dto.departmentcomplaintdtos.RejectComplaintDto;
 import com.visioners.civic.complaint.entity.Complaint;
-import com.visioners.civic.complaint.entity.ReopenComplaint;
 import com.visioners.civic.complaint.exception.InvalidStatusTransitionException;
 import com.visioners.civic.complaint.exception.ResourceNotFoundException;
 import com.visioners.civic.complaint.model.IssueSeverity;
@@ -30,7 +27,6 @@ import com.visioners.civic.complaint.model.NotificationType;
 import com.visioners.civic.complaint.repository.ComplaintRepository;
 import com.visioners.civic.exception.*;
 import com.visioners.civic.notification.ComplaintNotificationService;
-import com.visioners.civic.reopen.repository.ReopenComplaintRepository;
 import com.visioners.civic.staff.entity.Staff;
 import com.visioners.civic.staff.repository.StaffRepository;
 import com.visioners.civic.staff.service.StaffService;
@@ -38,8 +34,6 @@ import com.visioners.civic.subcomplaint.repository.SubComplaintRepository;
 import com.visioners.civic.util.SmsService;
 import com.visioners.civic.complaint.model.ActionType;
 import com.visioners.civic.complaint.model.ActorType;
-import com.visioners.civic.complaint.dto.usercomplaintdtos.ReopenSummaryDTO;
-
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -54,7 +48,6 @@ public class DepartmentComplaintService {
     private final ComplaintNotificationService notificationService;
     private final ComplaintFeedbackService complaintFeedbackService;
     private final ComplaintAuditService auditService;
-    private final ReopenComplaintRepository reopenComplaintRepository;
     private final SubComplaintRepository subComplaintRepository;
 
     /** View complaints with optional filters */
