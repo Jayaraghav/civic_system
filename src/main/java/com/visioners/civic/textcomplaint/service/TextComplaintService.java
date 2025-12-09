@@ -1,5 +1,6 @@
 package com.visioners.civic.textcomplaint.service;
 
+import java.io.IOException;
 import java.time.Instant;
 
 import org.locationtech.jts.geom.GeometryFactory;
@@ -52,7 +53,7 @@ public class TextComplaintService {
     private final LuceneComplaintIndexService luceneService;
 
     @Transactional
-    public TextComplaintResponse raiseTextComplaint(TextComplaintRequest request, UserPrincipal principal) {
+    public TextComplaintResponse raiseTextComplaint(TextComplaintRequest request, UserPrincipal principal) throws IOException {
         
         // 1️⃣ USER VALIDATION
         Users user = usersRepository.findByMobileNumber(principal.getUsername())
@@ -72,19 +73,46 @@ public class TextComplaintService {
                 .orElseThrow(() -> new IllegalArgumentException("Block not found: " + request.block() + " in district: " + request.district()));
 
         // 3️⃣ ML DEPARTMENT PREDICTION
-        String deptName = mlService.routeDepartment(request.description());
-        boolean mlUnknown = deptName.equalsIgnoreCase("UNKNOWN");
+        var mlResponse = mlService.validateAndRouteImage(null, request.description());
+                
+        System.out.println("========== ML Response Details ==========");
+        System.out.println("Prediction Label: " + mlResponse.prediction_label());
+        System.out.println("Confidence: " + mlResponse.confidence());
+        System.out.println("Department Confidence Scores: " + mlResponse.department_confidence_scores());
+        System.out.println("==========================================");
+        
+        double confidence = mlResponse.confidence();
+        boolean mlUnknown = false;
+        if(confidence > 3.5 && confidence < 6.5){
+                mlUnknown = true;
+        }
 
+        if("Invalid Grievance".equals(mlResponse.prediction_label())){
+                throw new RuntimeException("Image is invalid");
+        }
+
+        String deptName = "";
+        double mlScore = 0.0;
+        if(!mlUnknown){
+                var deptsWithConfidence = mlResponse.department_confidence_scores();
+                for(var depts : deptsWithConfidence.entrySet()){
+                        if(mlScore <= depts.getValue()){
+                                mlScore = depts.getValue();
+                                deptName = depts.getKey();
+                        }
+                }
+        }
+        
         Department department = mlUnknown ? null
-                : departmentRepository.findByNameAndBlockId(deptName, block.getId()).orElse(null);
-
+                        : departmentRepository.findByNameAndBlockId(deptName, block.getId()).orElseThrow();
+                
         // 4️⃣ GENERATE COMPLAINT ID
         com.visioners.civic.complaint.model.Location location = com.visioners.civic.complaint.model.Location.builder()
                 .latitude(latitude)
                 .longitude(longitude)
                 .district(district.getName())
                 .block(block.getName())
-                .state("India") // Default state since District entity doesn't have state field
+                .state("Jharkhand") // Default state since District entity doesn't have state field
                 .build();
         String complaintId = complaintIdGenerator.generateComplaintId(location);
 

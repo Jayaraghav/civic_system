@@ -1,5 +1,7 @@
 package com.visioners.civic.textcomplaint.controller;
 
+import java.io.IOException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +43,7 @@ public class TextComplaintController {
      * @param request Text complaint details including description, location, and optional category/subcategory
      * @param principal Authenticated user principal
      * @return TextComplaintResponse with complaint details and status
+     * @throws IOException 
      */
     @PostMapping(
         consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -48,7 +51,7 @@ public class TextComplaintController {
     )
     public ResponseEntity<TextComplaintResponse> raiseTextComplaint(
             @Valid @RequestBody TextComplaintRequest request,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal) throws IOException {
 
         log.info("Request to raise text complaint by user: {}", principal.getUsername());
         log.debug("Text complaint details - Description length: {}, Block: {}, District: {}, Category: {}, SubCategory: {}", 

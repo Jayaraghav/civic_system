@@ -33,7 +33,11 @@ public record UnifiedWorkerTaskView(
     String subComplaintId,          // e.g., "C09H2_SUB_COM_3"
     String originDepartmentName,    // Department that requested help
     String targetDepartmentName,    // Worker's department
-    String assignmentNote           // What help is needed
+    String assignmentNote,          // What help is needed
+    
+    // Criticality and proximity fields
+    java.util.List<String> criticalStatus,  // Critical tags for the complaint
+    Double proximityScore           // Proximity score for the complaint
 ) {
     
     public enum TaskType {

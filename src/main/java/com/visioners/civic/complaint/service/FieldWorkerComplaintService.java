@@ -159,10 +159,13 @@ public class FieldWorkerComplaintService {
                         : null)
                 .solutionImageUrl(complaint.getSolutionImageUrl())
                 .solutionNote(complaint.getSolutionNote())
+                .mergeCount(complaint.getMergeCount())
                 .subComplaintId(null)
                 .originDepartmentName(null)
                 .targetDepartmentName(null)
                 .assignmentNote(null)
+                .criticalStatus(complaint.getCriticalTags())
+                .proximityScore(complaint.getProximityScore())
                 .build();
     }
     
@@ -203,10 +206,13 @@ public class FieldWorkerComplaintService {
                         : null)
                 .solutionImageUrl(assignment.getSolutionImageUrl())
                 .solutionNote(assignment.getResolutionNote())
+                .mergeCount(parentComplaint.getMergeCount())
                 .subComplaintId(assignment.getSubComplaint().getSubComplaintId())
                 .originDepartmentName(assignment.getSubComplaint().getOriginDepartment().getName())
                 .targetDepartmentName(assignment.getTargetDepartment().getName())
                 .assignmentNote(assignment.getNote())
+                .criticalStatus(parentComplaint.getCriticalTags())
+                .proximityScore(parentComplaint.getProximityScore())
                 .build();
     }
 

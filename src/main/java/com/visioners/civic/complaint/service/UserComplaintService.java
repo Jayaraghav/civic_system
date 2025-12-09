@@ -1,7 +1,10 @@
 package com.visioners.civic.complaint.service;
 
+import static org.mockito.Mockito.description;
+
 import java.io.IOException;
 import java.util.*;
+
 import com.visioners.civic.complaint.exception.ResourceNotFoundException;
 import com.visioners.civic.util.GeoUtils;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -23,6 +26,8 @@ import com.visioners.civic.complaint.model.*;
 import com.visioners.civic.complaint.repository.*;
 import com.visioners.civic.exception.*;
 import com.visioners.civic.notification.ComplaintNotificationService;
+import com.visioners.civic.proximity.ProximityResult;
+import com.visioners.civic.proximity.ProximityService;
 import com.visioners.civic.subcomplaint.entity.SubComplaint;
 import com.visioners.civic.subcomplaint.entity.SubComplaintAssignment;
 import com.visioners.civic.subcomplaint.repository.SubComplaintRepository;
@@ -52,6 +57,7 @@ public class UserComplaintService {
         private final MLService mlService;
         private final SubComplaintRepository subComplaintRepository;
         private final LuceneComplaintIndexService luceneService;
+        private final ProximityService proximityService;
 
         @Transactional
         public ComplaintRaiseResponseDTO raiseComplaint(
@@ -60,36 +66,60 @@ public class UserComplaintService {
                         MultipartFile audioFile,
                         UserPrincipal principal) throws IOException {
 
-                // 1️⃣ USER VALIDATION
                 Users user = usersRepository.findByMobileNumber(principal.getUsername())
                                 .orElseThrow(() -> new UserNotFoundException("User not found"));
                 
                 validateCategory(request.category(),request.subcategory());
                 
-                validateMLImage(imageFile);
-
-                // 2️⃣ LOCATION RESOLUTION
                 Location loc = request.location();
                 Point point = createPoint(loc.getLatitude(), loc.getLongitude());
 
                 District district = districtRepository.findByName(loc.getDistrict()).orElseThrow();
                 Block block = blockRepository.findByName(loc.getBlock()).orElseThrow();
+                
+                //ml validation and department routing 
+                var mlResponse = mlService.validateAndRouteImage(imageFile, request.description());
+                
+                System.out.println("========== ML Response Details ==========");
+                System.out.println("Prediction Label: " + mlResponse.prediction_label());
+                System.out.println("Confidence: " + mlResponse.confidence());
+                System.out.println("Department Confidence Scores: " + mlResponse.department_confidence_scores());
+                System.out.println("==========================================");
+                
+                double confidence = mlResponse.confidence();
+                boolean mlUnknown = false;
+                if(confidence > 3.5 && confidence < 6.5){
+                        mlUnknown = true;
+                }
 
-                // 3️⃣ ML DEPARTMENT PREDICTION
-                String deptName = mlService.routeDepartment(request.description());
-                boolean mlUnknown = deptName.equalsIgnoreCase("UNKNOWN");
+                if("Invalid Grievance".equals(mlResponse.prediction_label())){
+                        throw new RuntimeException("Image is invalid");
+                }
 
+                String deptName = "";
+                double mlScore = 0.0;
+                if(!mlUnknown){
+                        var deptsWithConfidence = mlResponse.department_confidence_scores();
+                        for(var depts : deptsWithConfidence.entrySet()){
+                                if(mlScore <= depts.getValue()){
+                                        mlScore = depts.getValue();
+                                        deptName = depts.getKey();
+                                }
+                        }
+                }
+                
                 Department department = mlUnknown ? null
                                 : departmentRepository.findByNameAndBlockId(deptName, block.getId()).orElseThrow();
-
-                // 4️⃣ UPLOAD IMAGE
+                
+                MultipartFile maskImage = mlService.privacyMask(imageFile);
+                String imageUrl = s3Service.uploadFile(maskImage, user.getId());
                 String complaintId = complaintIdGenerator.generateComplaintId(loc);
-                String imageUrl = s3Service.uploadFile(imageFile, user.getId());
 
-                // 5️⃣ CREATE ENTITY
+                String description = request.description().isEmpty() ? mlResponse.caption() : request.description();
+
                 Complaint complaint = Complaint.builder()
                                 .complaintId(complaintId)
-                                .description(request.description())
+                                .description(description)
                                 .severity(IssueSeverity.MEDIUM)
                                 .locationPoint(point)
                                 .imageUrl(imageUrl)
@@ -105,13 +135,31 @@ public class UserComplaintService {
 
                 complaintRepository.save(complaint);
 
-                // ✅ LUCENE INDEXING (MANDATORY)
+                double lat = loc.getLatitude();
+                double lon = loc.getLongitude();
+
+                ProximityResult prox = proximityService.evaluate(lat, lon);
+
+                complaint.setCriticalTags(prox.tags());
+                complaint.setProximityScore(prox.score());
+
+                // severity calculation
+                double proximityScore = prox.score();
+
+                IssueSeverity severity =
+                        proximityScore >= 0.50 ? IssueSeverity.HIGH :
+                        proximityScore >= 0.20 ? IssueSeverity.MEDIUM :
+                                        IssueSeverity.LOW;
+
+                complaint.setSeverity(severity);
+
+                complaint.setCriticalTags(prox.tags());
+                complaint.setProximityScore(prox.score());
+
                 luceneService.indexComplaint(complaint);
 
-                // 6️⃣ AUDIO UPLOAD
                 handleAudioUpload(audioFile, complaint, user);
 
-                // 7️⃣ NOTIFICATIONS
                 if (!mlUnknown) {
                         notificationService.notifyDepartmentOfficer(
                                         complaintId, department.getId(), NotificationType.NEW_COMPLAINT);
@@ -120,13 +168,13 @@ public class UserComplaintService {
                                         complaintId, block.getId(), NotificationType.FOR_ROUTING);
                 }
 
-                // 8️⃣ AUDIT
                 auditService.log(
                                 complaint.getId(), null, ActionType.CREATED,
                                 ActorType.USER, user.getId(), null,
                                 complaint.getStatus().name(), "", null, null,
                                 loc.getLatitude(), loc.getLongitude());
 
+                         complaintRepository.save(complaint);
                 return new ComplaintRaiseResponseDTO(
                                 complaint.getComplaintId(),
                                 department == null ? -1 : department.getId(),
@@ -146,20 +194,37 @@ public class UserComplaintService {
                 District district = districtRepository.findByName(loc.getDistrict()).orElseThrow();
                 Block block = blockRepository.findByName(loc.getBlock()).orElseThrow();
 
-                String deptName = mlService.routeDepartment(request.description());
-                if (deptName.equalsIgnoreCase("UNKNOWN")) {
-                        return new DuplicateCheckResponse("NO_DUPLICATE", null, List.of());
-                }
+                // var mlResponse = mlService.validateAndRouteImage(imageFile, request.description());
+                
+                // double confidence = mlResponse.confidence();
+                
+                // boolean mlUnknown = false;
+                // if(confidence > 3.5 && confidence < 6.5){
+                //         mlUnknown = true;
+                // }
 
-                Department department = departmentRepository.findByNameAndBlockId(deptName, block.getId())
-                                .orElseThrow();
+                // if("Invalid Grievance".equals(mlResponse.prediction_label())){
+                //         throw new RuntimeException("Image is invalid");
+                // }
+
+                // var deptsWithConfidence = mlResponse.department_confidence_scores();
+                // String deptName = "";
+                // double mlScore = 0.0;
+                // for(var depts : deptsWithConfidence.entrySet()){
+                //         if(mlScore <= depts.getValue()){
+                //                 mlScore = depts.getValue();
+                //                 deptName = depts.getKey();
+                //         }
+                // }
+                
+                // Department department = mlUnknown ? null
+                //                 : departmentRepository.findByNameAndBlockId(deptName, block.getId()).orElseThrow();
 
                 List<Complaint> cluster = complaintRepository.findPossibleMergeComplaints(
                                 request.category().name(),
                                 request.subcategory().name(),
                                 district.getId(),
                                 block.getId(),
-                                department.getId(),
                                 point.getX(),
                                 point.getY(),
                                 20);
@@ -217,14 +282,31 @@ public class UserComplaintService {
                 District district = districtRepository.findByName(loc.getDistrict()).orElseThrow();
                 Block block = blockRepository.findByName(loc.getBlock()).orElseThrow();
 
-                String deptName = mlService.routeDepartment(request.description());
-                if (deptName.equalsIgnoreCase("UNKNOWN")) {
-                        throw new RuntimeException("Complaint to be joined cannot be unknown department");
+                var mlResponse = mlService.validateAndRouteImage(imageFile, request.description());
+                
+                double confidence = mlResponse.confidence();
+                
+                boolean mlUnknown = false;
+                if(confidence > 3.5 && confidence < 6.5){
+                        mlUnknown = true;
                 }
 
-                Department department = departmentRepository
-                                .findByNameAndBlockId(deptName, block.getId())
-                                .orElseThrow();
+                if("Invalid Grievance".equals(mlResponse.prediction_label())){
+                        throw new RuntimeException("Image is invalid");
+                }
+
+                var deptsWithConfidence = mlResponse.department_confidence_scores();
+                String deptName = "";
+                double mlScore = 0.0;
+                for(var depts : deptsWithConfidence.entrySet()){
+                        if(mlScore <= depts.getValue()){
+                                mlScore = depts.getValue();
+                                deptName = depts.getKey();
+                        }
+                }
+                
+                Department department = mlUnknown ? null
+                                : departmentRepository.findByNameAndBlockId(deptName, block.getId()).orElseThrow();
 
                 String complaintId = complaintIdGenerator.generateComplaintId(loc);
                 Point point = GeoUtils.toPoint(geometryFactory, loc.getLatitude(), loc.getLongitude());
@@ -399,12 +481,6 @@ public class UserComplaintService {
                 }
         }
 
-        private void validateMLImage(MultipartFile image) {
-                if (!mlService.validateImage(image)) {
-                        throw new IllegalArgumentException("Uploaded image is invalid");
-                }
-        }
-
         private Point createPoint(double lat, double lon) {
                 try {
                         return GeoUtils.toPoint(geometryFactory, lat, lon);
@@ -425,5 +501,4 @@ public class UserComplaintService {
 
                 audioRepository.save(audio);
         }
-
 }

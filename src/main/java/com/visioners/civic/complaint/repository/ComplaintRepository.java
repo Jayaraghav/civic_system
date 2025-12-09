@@ -69,7 +69,6 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
           AND c.sub_category = :subCategory
           AND c.district_id = :districtId
           AND c.block_id = :blockId
-          AND (:departmentId IS NULL OR c.department_id = :departmentId)
           AND c.status IN ('OPEN', 'ASSIGNED')
           AND c.representative_id IS NULL
           AND ST_DWithin(
@@ -85,7 +84,6 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
             @Param("subCategory") String subCategory,
             @Param("districtId") Long districtId,
             @Param("blockId") Long blockId,
-            @Param("departmentId") Long departmentId,
             @Param("lon") double lon,
             @Param("lat") double lat,
             @Param("radius") double radius

@@ -6,6 +6,7 @@ import com.visioners.civic.complaint.model.IssueSeverity;
 import com.visioners.civic.complaint.model.IssueStatus;
 import com.visioners.civic.complaint.model.Location;
 import lombok.Builder;
+import java.util.List;
 
 @Builder
 public record ComplaintView(
@@ -30,5 +31,9 @@ public record ComplaintView(
     String assignedBy,
     String assignedTo,
     String solutionImageUrl,
-    String solutionNote
+    String solutionNote,
+
+    // Proximity insights
+    List<String> criticalTags,
+    Double proximityScore
 ) {}

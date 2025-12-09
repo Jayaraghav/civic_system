@@ -1,8 +1,10 @@
 package com.visioners.civic.complaint.entity;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.locationtech.jts.geom.Point;
 
@@ -28,6 +30,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Getter
@@ -159,7 +162,14 @@ public class Complaint {
     @Column(name = "reopen_blocked", nullable = false)
     private boolean reopenBlocked = false;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "critical_tags", columnDefinition = "jsonb")
+    private List<String> criticalTags;
 
+    
+    @Column(name = "proximity_score")
+    private Double proximityScore;
+    
     public void incrementMergeCount(){
         this.mergeCount++;
     }
