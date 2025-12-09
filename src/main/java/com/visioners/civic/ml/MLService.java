@@ -31,7 +31,7 @@ public class MLService {
                     .build())
             .build();
     // URL to Python API
-    private final String PYTHON_API_BASE = "http://192.168.175.126:8000";
+    private final String PYTHON_API_BASE = "http://192.168.0.60:8000";
 
     public ValidateAndRouteResponse validateAndRouteImage(MultipartFile imageFile, String description) throws java.io.IOException {
     RestTemplate restTemplate = new RestTemplate(); // Or inject it
