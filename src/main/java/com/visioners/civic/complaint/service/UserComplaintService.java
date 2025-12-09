@@ -1,5 +1,7 @@
 package com.visioners.civic.complaint.service;
 
+import static org.mockito.Mockito.description;
+
 import java.io.IOException;
 import java.util.*;
 
@@ -112,9 +114,12 @@ public class UserComplaintService {
                 MultipartFile maskImage = mlService.privacyMask(imageFile);
                 String imageUrl = s3Service.uploadFile(maskImage, user.getId());
                 String complaintId = complaintIdGenerator.generateComplaintId(loc);
+
+                String description = request.description().isEmpty() ? mlResponse.caption() : request.description();
+
                 Complaint complaint = Complaint.builder()
                                 .complaintId(complaintId)
-                                .description(request.description())
+                                .description(description)
                                 .severity(IssueSeverity.MEDIUM)
                                 .locationPoint(point)
                                 .imageUrl(imageUrl)
