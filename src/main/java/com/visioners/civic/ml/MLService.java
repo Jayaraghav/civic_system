@@ -31,11 +31,11 @@ public class MLService {
                     .build())
             .build();
     // URL to Python API
-    private final String PYTHON_API_BASE = "http://10.199.128.126:8000";
+    private final String PYTHON_API_BASE = "http://192.168.175.126:8000";
 
     public ValidateAndRouteResponse validateAndRouteImage(MultipartFile imageFile, String description) throws java.io.IOException {
     RestTemplate restTemplate = new RestTemplate(); // Or inject it
-    String url = "http://10.199.128.126:8000/validate_and_route/";
+    String url = PYTHON_API_BASE+"/validate_and_route/";
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.MULTIPART_FORM_DATA);
     MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
