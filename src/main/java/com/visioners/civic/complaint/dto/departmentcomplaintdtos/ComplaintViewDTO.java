@@ -3,6 +3,7 @@ package com.visioners.civic.complaint.dto.departmentcomplaintdtos;
 import java.time.Instant;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
 import com.visioners.civic.complaint.model.IssueSeverity;
 import com.visioners.civic.complaint.model.IssueStatus;
@@ -41,5 +42,9 @@ public class ComplaintViewDTO {
     int mergeCount;
 
     boolean isRepresentative;
+    
+    @JsonProperty("criticalTags")
+    private List<String> criticalStatus;
+    private Double proximityScore;
 }
 

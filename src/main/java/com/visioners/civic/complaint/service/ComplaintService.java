@@ -1,8 +1,5 @@
 package com.visioners.civic.complaint.service;
 
-
-import com.visioners.civic.complaint.dto.usercomplaintdtos.ComplaintSummaryDTO;
-import com.visioners.civic.complaint.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
 import com.visioners.civic.community.service.CommunityInteractionService;
@@ -51,11 +48,13 @@ public class ComplaintService {
                     .status(complaint.getStatus())
                     .solutionImageUrl(complaint.getSolutionImageUrl())
                     .solutionNote(complaint.getSolutionNote())
+                    .criticalTags(complaint.getCriticalTags())
+                    .proximityScore(complaint.getProximityScore())
                     .location(convertToLocation(complaint))
                     .build();
     }
 
-    public DeptComplaintsSummaryDTO mapToComplaintSummaryDTO(Complaint complaint) {
+    public DeptComplaintsSummaryDTO  mapToComplaintSummaryDTO(Complaint complaint) {
         if (complaint == null) {
             return null;
         }
@@ -63,7 +62,6 @@ public class ComplaintService {
         return DeptComplaintsSummaryDTO.builder()
                 .complaintId(complaint.getComplaintId())
                 .description(complaint.getDescription())
-                .status(complaint.getStatus())
                 .severity(complaint.getSeverity() != null ? complaint.getSeverity() : null)
                 .location(convertToLocation(complaint))
                 .assignedBy(
@@ -86,6 +84,8 @@ public class ComplaintService {
                 .commentCount(communityInteractionService.getCommentCount(complaint))
                 .supportCount(communityInteractionService.getSupportCount(complaint))
                 .mergeCount(complaint.getMergeCount())
+                .criticalStatus(complaint.getCriticalTags())
+                .proximityScore(complaint.getProximityScore())
                 .build();
     }
 
@@ -216,6 +216,8 @@ public class ComplaintService {
                 .isRepresentative(isRepresentative)
                 .mergeCount(representative.getMergeCount())
                 .mergedComplaints(mergedSummaries)
+                .criticalStatus(complaint.getCriticalTags())
+                .proximityScore(complaint.getProximityScore())
 
                 .build();
     }
