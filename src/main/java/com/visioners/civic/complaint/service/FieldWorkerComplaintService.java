@@ -46,7 +46,6 @@ public class FieldWorkerComplaintService {
     private final S3Service s3Service;
     private final ComplaintNotificationService notificationService;
     private final ComplaintAuditService auditService;
-    private final com.visioners.civic.reopen.repository.ReopenComplaintRepository reopenComplaintRepository;
     private final com.visioners.civic.subcomplaint.repository.SubComplaintAssignmentRepository subComplaintAssignmentRepository;
     
     /**

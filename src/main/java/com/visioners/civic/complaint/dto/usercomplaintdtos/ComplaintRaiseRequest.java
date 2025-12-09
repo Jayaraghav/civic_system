@@ -13,5 +13,6 @@ public record ComplaintRaiseRequest(
     @NotNull(message = "location cannot be empty") Location location,
     @NotNull(message = "category cannot be empty") Category category,
     @NotNull(message = "subcategory cannot be empty") SubCategory subcategory,
-    Long deptId
+    Long deptId,
+    String representativeId
 ) {}

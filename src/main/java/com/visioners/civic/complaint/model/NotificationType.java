@@ -16,5 +16,5 @@ public enum NotificationType {
     UNKNOWN_COMPLAINT,
     
     FOR_ROUTING,
-    REOPEN_PENDING
+    REOPEN_PENDING, COMPLAINT_JOINED
 }

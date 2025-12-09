@@ -89,6 +89,7 @@ public class ReopenService {
         // build reopen
         ReopenComplaint.ReopenComplaintBuilder rb = ReopenComplaint.builder()
                 .parentComplaint(complaint)
+                .status(ReopenStatus.ASSIGNED)
                 .raisedBy(user)
                 .proofUrl(proofUrl)
                 .note(request.getNote())
