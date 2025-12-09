@@ -8,6 +8,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.reactive.function.client.WebClient;
 
 @Configuration
 public class ApplicationConfiguration {
@@ -24,5 +25,10 @@ public class ApplicationConfiguration {
     @Bean
     GeometryFactory geometryFactory(){
         return new GeometryFactory(new PrecisionModel(), 4326);
+    }
+
+    @Bean
+    WebClient webClient(){
+        return WebClient.create();
     }
 }
